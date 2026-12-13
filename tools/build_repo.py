@@ -17,7 +17,7 @@ OUT = ROOT
 REL = json.load(open(os.path.join(B, "release.json")))
 SITE = "https://threatdossier.com"
 # The README links to the reader's page only once that page is live; until then the link would lead nowhere.
-SITE_LIVE = False
+SITE_LIVE = True
 SITE_NOTE = "The same content is presented at %s%s.\n\n" % (SITE, SITE_PATH) if SITE_LIVE else ""
 OWN = [f for f in FW if any(r["generic"] == "0" for r in rules_for(f["name"]))]
 SHARED_ONLY = [f for f in FW if rules_for(f["name"]) and f not in OWN]

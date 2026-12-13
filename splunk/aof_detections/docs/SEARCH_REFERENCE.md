@@ -1,4 +1,4 @@
-# Agentic Offensive Framework Detections 0.1.0: search reference
+# Agentic Offensive Framework Detections 0.1.1: search reference
 
 ## Reports
 
@@ -19,7 +19,7 @@
 | **AOF - 41 - Train - Site KPI density by hour of day (weekly)** | Learns the normal range of two site KPIs for each hour of the day with the AI Toolkit's DensityFunction. Needs at least two weeks of KPI rows from search 40. | `20 3 * * 0`, `-30d@d` to `@d`. Ships unscheduled. |
 | **AOF - 42 - Detect - Site KPI outliers (AI Toolkit)** | Flags 15-minute periods in which the site sees unusually many machine-written client strings or multi-class probing sources for that hour of the day, and any period with a probe constant. A site-level early warning; the per-source searches say who. | `8,23,38,53 * * * *`, `-8d@m` to `now`. Ships unscheduled. |
 | **AOF - 50 - Alert - Source rollup (route this one to the SOC)** | One row per source over the last 24 hours with every rule that fired and a tier. For callback, implant, egress and host findings the source is your own host. Route this alert, not the single detections. | `*/15 * * * *`, `-24h@m` to `now`. Ships disabled. |
-| **AOF - 51 - Triage - LLM summary of flagged sources (ai command, manual)** | Optional: asks the model configured in the AI Toolkit for a short triage note per flagged source. Only the source address, rule ids, framework names and counts are sent, never a URL or client string. The note is advice for the analyst; it changes no alert. | run by hand. |
+| **AOF - 51 - Triage - LLM summary of flagged sources (ai command, manual)** | Optional: asks the model configured in the AI Toolkit for a short triage note per flagged source. Only the source address, severity tier, rule IDs, framework names and counts are sent, never a URL or client string. The note is advice for the analyst; it changes no alert. | run by hand. |
 | **AOF - 90 - Selftest - Request matching** | Runs the three matching macros on the shipped test requests and compares with the expected rule ids. Must show PASS. | run by hand. |
 | **AOF - 91 - Selftest - Rollup tiers** | Runs the rollup on shipped findings and compares the tier of each source with the expected tier. Must show PASS. | run by hand. |
 | **AOF - 92 - Selftest - Vulnerability classes** | Runs the vulnerability-class patterns on shipped test requests, encoded and plain, and compares with the expected classes. Must show PASS. | run by hand. |

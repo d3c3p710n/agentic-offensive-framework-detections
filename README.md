@@ -5,12 +5,12 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 
 - **17 framework dossiers** in [`frameworks/`](frameworks/), each from a static reading of the public source at a pinned commit.
 - **92 indicators**, every one with the file and line it comes from: [`data/indicators.csv`](data/indicators.csv), [`data/frameworks.json`](data/frameworks.json).
-- **A Splunk app**, `aof_detections` 0.1.0: 22 reports (52 rules; signature, behaviour, callback, AI Toolkit and LLM triage searches). Source in [`splunk/aof_detections/`](splunk/aof_detections/), package in [`splunk/releases/`](splunk/releases/).
+- **A Splunk app**, `aof_detections` 0.1.1: 22 reports (52 rules; signature, behaviour, callback, AI Toolkit and LLM triage searches). Source in [`splunk/aof_detections/`](splunk/aof_detections/), package in [`splunk/releases/`](splunk/releases/).
 - **9 manual hunts**, read-only and self-contained: [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf).
 - **ARTEX** has its own field guide and machine-learning app: [`artex/`](artex/).
 
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
-> instance. The matching logic was executed offline on test rows (62 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
+> instance. The matching logic was executed offline on test rows (63 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
 
 ## The frameworks
@@ -39,7 +39,7 @@ ARTEX is covered separately: [`artex/README.md`](artex/README.md).
 
 ## Using it
 
-**Splunk.** Install `splunk/releases/aof_detections-0.1.0.tar.gz` (SHA-256 `50bc774afc399450f1b9a76a26e1484a67c78e0a4c78e936290cd0f095ca8fa9`, 34,478 bytes) and follow the
+**Splunk.** Install `splunk/releases/aof_detections-0.1.1.tar.gz` (SHA-256 `10b7dabcd89b645d0612f81ab84ea176c28da3235f0a08657c332fa3f1eb91b8`, 34,738 bytes) and follow the
 [app README](splunk/aof_detections/README.md): self-tests first, then the data check, then the detections, then one alert.
 For a one-off look, paste a search from [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf); those write nothing.
 
@@ -62,6 +62,8 @@ Each framework was read at one commit. Facts went into a record ([`research/reco
 every cited line from that commit and fails when the expected text is not there ([`research/build_records.py`](research/build_records.py)).
 The Splunk app is generated from the records ([`tools/`](tools/)), so a rule cannot exist without a checked reference.
 Details: [docs/METHOD.md](docs/METHOD.md). Coverage per framework: [docs/COVERAGE.md](docs/COVERAGE.md).
+
+The same content is presented at https://threatdossier.com/agentic-frameworks/.
 
 ## Licence
 

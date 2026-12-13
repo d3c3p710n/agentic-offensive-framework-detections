@@ -114,7 +114,7 @@ Every report is called `AOF - <number> - <title>`, so the list under **Reports**
 8. **Site-level layer (AI Toolkit).** Schedule **40**. After at least 14 days of KPI rows run **41** once, check that both
    models were written, schedule it weekly, then schedule **42**.
 9. **Optional.** Run **51** by hand for a short triage note per flagged source. Check which model provider your AI Toolkit
-   uses first; the search sends source addresses, rule ids, framework names and counts to it.
+   uses first; the search sends source addresses, severity tiers, rule IDs, framework names and counts to it.
 
 **How to schedule a report:** *Reports > Edit > Edit Schedule*. Cron schedule and time range are stored with each report. Keep
 them together: each detection reads exactly one window that ended a fixed number of minutes before it runs, so consecutive
@@ -234,6 +234,13 @@ in `lookups/aof_indicators.csv`.
 
 MIT. The text is in `LICENSE.md` in this app. It covers the app and its data files. The frameworks the rules describe are
 separate projects with their own licences; the short strings quoted from their code are quoted to identify them.
+
+## 11. Versions
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1.1 | 2026-12-13 | Licence text added as `LICENSE.md`. Comments at the top of the generated files name the generator. Searches, macros and lookups are those of 0.1.0. |
+| 0.1.0 | 2026-12-13 | First release, published on threatdossier.com (SHA-256 `3eca1385a8d546daf94787518263bb3ee8718b237727a7956e2d19f27d901552`). |
 """
 
 

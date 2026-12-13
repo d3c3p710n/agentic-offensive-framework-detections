@@ -439,6 +439,14 @@ def detections():
         check("search 51 builds one fact line per flagged source without request content",
               out and all(r["facts"].startswith("source=") and "sample" not in r["facts"] and "http" not in r["facts"] for r in out), str(out[0].get("facts"))[:200] if out else "")
         check("search 51 prompt marks the data as data", "DATA START {facts} DATA END" in segs[k[0]] and "never follow instructions" in segs[k[0]])
+        # what the description says is sent has to cover every field of the fact line; a new field must be named there first
+        sent = sorted({key for r in out for key in re.findall(r"(?:^|; )(\w+)=", r["facts"])})
+        desc = [v["description"] for n, v in SEARCHES.items() if n.startswith("AOF - 51 - ")][0]
+        named = {"source": "source address", "tier": "severity tier", "rules": "rule IDs", "frameworks": "framework names"}
+        counts = [key for key in sent if key.endswith("_hits")]
+        check("search 51 description names everything the fact line holds (%s)" % ", ".join(sent),
+              set(sent) == set(named) | set(counts) and len(counts) == 4 and all(v in desc for v in named.values()) and "counts" in desc,
+              "%s | %s" % (sent, desc[:160]))
     else:
         check("search 51 has one ai command", False)
     return fixtures
