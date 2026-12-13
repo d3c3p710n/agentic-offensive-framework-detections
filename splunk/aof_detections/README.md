@@ -8,7 +8,7 @@ commit, and every rule names the file and line it comes from (`lookups/aof_rules
 
 > **Read this first.** None of the frameworks was run, and the SPL in this app has **not been executed inside a Splunk
 > instance**: none was available where it was built. The row-level logic of every search was executed offline with a small
-> model of SPL (57 checks, 61 deliberate faults all caught), which is not the same thing. Step 2 below
+> model of SPL (57 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
 > runs six self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
 > an attack: an approved penetration test with the same tool produces the same findings.
 
@@ -35,7 +35,7 @@ Every report is called `AOF - <number> - <title>`, so the list under **Reports**
 1. **Install.** Splunk Enterprise: *Apps > Manage Apps > Install app from file*, choose `aof_detections-0.1.0.tar.gz`.
    Splunk Cloud: upload it as a private app; Splunk vets private apps with AppInspect on upload, and AppInspect has not been
    run on this package.
-2. **Self-test.** Run reports **90** to **95**. Each returns one row that must say `PASS`; `rows` is 79, 20,
+2. **Self-test.** Run reports **90** to **95**. Each returns one row that must say `PASS`; `rows` is 87, 20,
    33, 16, 5 and 9. A `FAIL`, an error or another row count means the SPL behaves differently
    in your Splunk than in the offline model. Stop there and report it.
 3. **Create the index.** Create `aof_summary` (or set `aof_summary_index` to an index you already restrict). Limit who may
@@ -172,7 +172,7 @@ give the roles read access to the summary index. Check the effective permissions
 |---|---|
 | Source references of all 92 indicators, 55 tool defaults and 16 exposure facts re-read from the pinned commits | 0 mismatches |
 | Offline checks (`tests/test_app.py` in the source repository) | 57 of 57 pass |
-| Deliberate faults planted in the macros, caught by the shipped self-tests | 61 of 61 |
+| Deliberate faults planted in the macros, caught by the shipped self-tests | 66 of 66 |
 | Executed in Splunk | no |
 | AppInspect | not run |
 
@@ -186,7 +186,7 @@ The offline model executes `eval`, `where`, `stats`, `eventstats`, `sort`, `dedu
 | `cai.ua.1` | client string in the code | CAI (Cybersecurity AI) | medium | 10 |
 | `cyberstrike.ua.1` | client string in the code | CyberStrike | high | 10 |
 | `cyberstrikeai.ua.1` | client string in the code | CyberStrikeAI | high | 10 |
-| `cyberstrikeai.ua.2` | client string in the code | CyberStrikeAI | medium | 10 |
+| `cyberstrikeai.ua.2` | client string of the framework's own housekeeping | CyberStrikeAI | high | 31 |
 | `cyberstrikeai.ua.3` | client string in the code | CyberStrikeAI | medium | 10 |
 | `cyberstrikeai.ua.4` | client string of the framework's own housekeeping | CyberStrikeAI | high | 31 |
 | `decepticon.ua.1` | client string in the code | Decepticon | medium | 10 |
@@ -204,7 +204,7 @@ The offline model executes `eval`, `where`, `stats`, `eventstats`, `sort`, `dedu
 | `redamon.ua.3` | client string in the code | RedAmon | high | 10 |
 | `redamon.ua.4` | client string in the code | RedAmon | high | 10 |
 | `redamon.ua.5` | client string in the code | RedAmon | high | 10 |
-| `redamon.ua.6` | client string in the code | RedAmon | high | 10 |
+| `redamon.ua.6` | client string of the framework's own housekeeping | RedAmon | high | 31 |
 | `redamon.ua.7` | client string in the code | RedAmon | high | 10 |
 | `strikeagent.ua.1` | client string in the code | StrikeAgent AtkBrain-Flash | high | 10 |
 | `strikeagent.ua.2` | client string in the code | StrikeAgent AtkBrain-Flash | high | 10 |

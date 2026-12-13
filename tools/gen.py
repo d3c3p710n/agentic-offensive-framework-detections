@@ -113,16 +113,19 @@ add_rule("pentest-swarm-ai.ssti.191x193", "probe_constant",
          'match(aof_txt,"([{(][ +]*191[*]193|<%=[ +]*191[*]193|p=191[*]193[)])")',
          [("pentest-swarm-ai", "191*193")], "high",
          "template-injection probe: the fixed multiplication 191*193 inside one of the six template wrappers the framework sends")
-add_rule("pentestcode.marker.pctst", "probe_constant", 'match(aof_txt,"pctst(tag|cmd|[a-z0-9]{8})")',
-         [("pentestcode", "pctst")], "high", "injection prober marker: pctsttag, pctstcmd or pctst plus eight characters")
+add_rule("pentestcode.marker.pctst", "probe_constant", 'match(aof_txt,"(^|[^a-z0-9])pctst(tag|cmd)[^a-z0-9]")',
+         [("pentestcode", "pctst")], "high", "injection prober markers: the tag pctsttag and the echoed word pctstcmd")
 add_rule("pentest-swarm-ai.domain.invalid", "probe_constant", 'match(aof_txt,"pentestswarm[.]invalid")',
          [("pentest-swarm-ai", "pentestswarm.invalid")], "high", "reserved test host name used as attacker origin, host and redirect target")
 add_rule("pentest-swarm-ai.header.crlf", "probe_constant", 'match(aof_txt,"x-pentestswarm-crlf")',
          [("pentest-swarm-ai", "X-Pentestswarm-CRLF")], "high", "header name the CR-LF probe tries to inject")
 add_rule("pentest-swarm-ai.path.control", "probe_constant", 'match(aof_txt,"/vv9x-nonexistent-9271")',
-         [("pentest-swarm-ai", "/vV9x-nonexistent-9271")], "high", "control path of the header-based access-control probe")
-add_rule("pentest-swarm-ai.marker.pstest", "probe_constant", 'match(aof_txt,"(^|[^a-z0-9])pstest")',
-         [("pentest-swarm-ai", "pstest")], "high", "probe value prefix: pstest, pstestsafe, pstestxreflect")
+         [("pentest-swarm-ai", "/vV9x-nonexistent-9271")], "high",
+         "control value of the URL-override header probe; it is a requested path only where a front end applies the header")
+add_rule("pentest-swarm-ai.marker.pstest", "probe_constant",
+         'match(aof_txt,"((^|[^a-z0-9])pstest(safe|xreflect)[^a-z0-9]|pstest[^a-z0-9]{1,3}x-ps-reflect|doctype[ +]+pstest)")',
+         [("pentest-swarm-ai", "pstest")], "high",
+         "probe values pstestsafe and pstestxreflect, the reflection sentinel and the document type named pstest")
 add_rule("cyberstrike.host.poison", "probe_constant", 'match(aof_txt,"m[0-9a-f]{10}[.]poison[.]test")',
          [("cyberstrike", "poison")], "high", "spoofed host name of the Host-header probe")
 add_rule("cyberstrike.crlf.cookie", "probe_constant", 'match(aof_txt,"crlfm[0-9a-f]{10}")',
@@ -615,12 +618,13 @@ def selftest_rows():
     row(CHROME_REAL, "/t?x=%24%7B191*193%7D", exp_const="pentest-swarm-ai.ssti.191x193")
     row(CHROME_REAL, "/c?q=%3Cpctsttag%3E", exp_const="pentestcode.marker.pctst")
     row(CHROME_REAL, "/c?q=1%3B%20echo%20pctstcmd", exp_const="pentestcode.marker.pctst")
-    row(CHROME_REAL, "/c?q=pctstk3j9x0ab", exp_const="pentestcode.marker.pctst")
     row(CHROME_REAL, "/r?next=https%3A%2F%2Fevil.pentestswarm.invalid%2Fpstest", exp_const="pentest-swarm-ai.domain.invalid")
     row(CHROME_REAL, "/r?lang=pstest%0d%0aX-Pentestswarm-CRLF:%20injected", exp_const="pentest-swarm-ai.header.crlf")
     row(CHROME_REAL, "/vV9x-nonexistent-9271", exp_const="pentest-swarm-ai.path.control", status=404)
     row(CHROME_REAL, "/r?lang=pstestsafe", exp_const="pentest-swarm-ai.marker.pstest")
     row(CHROME_REAL, "/echo?v=pstestxreflect", exp_const="pentest-swarm-ai.marker.pstest")
+    row(CHROME_REAL, "/echo?v=pstest%22%3E%3Cx-ps-reflect%3E", exp_const="pentest-swarm-ai.marker.pstest")
+    row(CHROME_REAL, "/xml?d=%3C!DOCTYPE%20pstest%20%5B%3C!ENTITY%20xxe%20SYSTEM", exp_const="pentest-swarm-ai.marker.pstest")
     row(CHROME_REAL, "/account", exp_const="cyberstrike.host.poison", host="mam0a1b2c3d4e.poison.test")
     row(CHROME_REAL, "/r?id=1%0d%0aSet-Cookie:%20crlfm0a1b2c3d4e=1", exp_const="cyberstrike.crlf.cookie")
     row(CHROME_REAL, "/uploads/cs_upm0a1b2c3d4e.php", exp_const="cyberstrike.upload.name", status=404)
@@ -642,6 +646,13 @@ def selftest_rows():
     # look-alikes that must NOT match
     row(CHROME_REAL, "/", accept=BROWSER_ACCEPT)
     row(CHROME_REAL, "/groupstest/list?team=tipstest")
+    row(CHROME_REAL, "/pstest/index.html")                       # the bare word is not a probe value
+    row(CHROME_REAL, "/r?lang=helpstestsafe")
+    row(CHROME_REAL, "/x?v=pstestsafety")
+    row(CHROME_REAL, "/c?q=pctstk3j9x0ab")                       # a random suffix is never sent by the prober
+    row(CHROME_REAL, "/api/rpctstcmd")
+    row(CHROME_REAL, "/c?q=pctstcmdline")
+    row(CHROME_REAL, "/api/rpctstatistics")
     row(CHROME_REAL, "/img?size=191x193&crop=7919x6841")
     row(CHROME_REAL, "/calc?expr=191*193")                       # plain arithmetic, no template wrapper
     row(CHROME_REAL, "/calc?expr=7919%2B6841")                   # the two numbers without the multiplication

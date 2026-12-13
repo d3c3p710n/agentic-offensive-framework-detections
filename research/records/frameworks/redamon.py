@@ -18,7 +18,7 @@ F.note("stealth", """A stealth mode exists and is off by default. When on, the a
 requests with a realistic browser string, to limit HTTP probing to two requests a second and to keep port
 discovery passive. The pipeline's HTTP probe and crawler send a desktop Chrome 120 string by default.""")
 F.note("detection", """Several pipeline modules name the product in their client string: the cache-poisoning
-scanner, the JavaScript reconnaissance module, the API route brute-forcer, the subdomain-takeover checker and
+scanner, the JavaScript reconnaissance module, the subdomain-takeover checker and
 the probe for exposed AI endpoints. The default pipeline also has a recognisable order and pace from one
 source: port sweep, HTTP probe, crawl, template scan. Reverse shells call back to port 4444 when the operator opens that listener, or through a tunnel.""")
 F.note("limits", """Every pipeline value is a project setting. The named client strings sit in specific modules;
@@ -27,10 +27,11 @@ a run that skips those modules does not send them.""")
 F.ind("ua", "RedAmon-CachePoison/1.0", "victim", "high", "recon/cache_scan/scanner.py:103", "web cache poisoning scanner")
 F.ind("ua", "RedAmon-AISurfaceRecon/1.0", "victim", "medium", "recon/helpers/probe_pack_engine.py:276",
       "probe for exposed AI and model-serving endpoints; a project setting with this default")
-F.ind("ua", "Mozilla/5.0 (compatible; RedAmon-JsRecon/1.0)", "victim", "high", "recon/main_recon_modules/js_recon.py:226", "JavaScript file collection")
+F.ind("ua", "Mozilla/5.0 (compatible; RedAmon-JsRecon/1.0)", "victim", "high", "recon/main_recon_modules/js_recon.py:226", "JavaScript reconnaissance: default header of the requests that validate discovered endpoints")
 F.ind("ua", "Mozilla/5.0 (compatible; RedAmon/1.0)", "victim", "high", "recon/main_recon_modules/js_recon.py:731", "JavaScript reconnaissance follow-up requests")
 F.ind("ua", "Mozilla/5.0 (compatible; RedAmon/4.7)", "victim", "high", "recon/main_recon_modules/subdomain_takeover.py:1189", "subdomain takeover checks")
-F.ind("ua", "Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0", "victim", "high", "recon/helpers/resource_enum/kiterunner_helpers.py:102", "API route brute-forcing helper")
+F.ind("ua", "Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0", "operator", "high", "recon/helpers/resource_enum/kiterunner_helpers.py:102",
+      "download of the Kiterunner binary from GitHub releases by the route brute-forcing helper; not sent to a target", logsrc="proxy")
 F.ind("ua", "RedAmon", "victim", "high", "recon/main_recon_modules/js_recon.py:226",
       "any client string containing the product name", match="contains")
 F.ind("ua", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "victim", "high", "recon/helpers/resource_enum/jsluice_helpers.py:637",

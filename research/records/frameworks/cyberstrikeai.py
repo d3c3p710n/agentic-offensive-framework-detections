@@ -37,8 +37,8 @@ F.ind("behaviour", "beacon polls every 5 seconds by default", "host", "medium", 
       "fixed-interval outbound requests from a compromised host", match="contains", anchor="cfg.DefaultSleep, 5", logsrc="proxy")
 F.ind("ua", "Mozilla/5.0 (compatible; CyberStrikeAI-WebShell/1.0)", "victim", "high", "internal/handler/webshell.go:809",
       "web shell manager; each command is a POST form field or GET parameter, named cmd by default")
-F.ind("ua", "Mozilla/5.0 (compatible; CyberStrikeAI/1.0)", "victim", "medium", "internal/websearch/search.go:175",
-      "built-in web search client; reaches a target only if the agent researches the target's own pages")
+F.ind("ua", "Mozilla/5.0 (compatible; CyberStrikeAI/1.0)", "operator", "high", "internal/websearch/search.go:175",
+      "requests of the built-in web search client to the configured search API; not sent to a target", logsrc="proxy")
 F.ind("ua", "CyberStrikeAI/1.0", "victim", "medium", "internal/webresearch/http.go:211", "built-in web research fetcher")
 F.ind("ua", "CyberStrikeAI-ASM/1.0", "operator", "high", "internal/asm/arl.go:108",
       "client of an asset-management API; added in the continuation, absent from the original", logsrc="proxy")

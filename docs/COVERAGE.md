@@ -7,7 +7,7 @@ Number of rules of the Splunk app per framework and kind. An empty cell means th
 | [CAI (Cybersecurity AI)](../frameworks/cai.md) | 1 |  | 2 |  |  |  | 4 |
 | [Cairn](../frameworks/cairn.md) |  |  |  |  |  |  | 3 |
 | [CyberStrike](../frameworks/cyberstrike.md) | 1 | 6 | 1 |  |  | 3 | 12 |
-| [CyberStrikeAI](../frameworks/cyberstrikeai.md) | 3 |  | 1 | 1 | 1 |  | 9 |
+| [CyberStrikeAI](../frameworks/cyberstrikeai.md) | 2 |  | 1 | 2 | 1 |  | 9 |
 | [Decepticon](../frameworks/decepticon.md) | 1 |  | 1 | 2 |  |  | 5 |
 | [DeepAudit](../frameworks/deepaudit.md) |  |  |  |  |  |  | 0 |
 | [HexStrike AI](../frameworks/hexstrike-ai.md) | 3 |  |  |  |  |  | 3 |
@@ -16,7 +16,7 @@ Number of rules of the Splunk app per framework and kind. An empty cell means th
 | [PentestAgent](../frameworks/pentestagent.md) |  |  | 1 |  |  |  | 3 |
 | [PentestCode](../frameworks/pentestcode.md) | 1 | 2 | 2 |  |  |  | 7 |
 | [PentestGPT](../frameworks/pentestgpt.md) |  |  |  |  |  |  | 1 |
-| [RedAmon](../frameworks/redamon.md) | 7 |  | 2 |  |  |  | 12 |
+| [RedAmon](../frameworks/redamon.md) | 6 |  | 2 | 1 |  |  | 12 |
 | [Shannon](../frameworks/shannon.md) |  |  | 1 |  |  |  | 4 |
 | [StrikeAgent AtkBrain-Flash](../frameworks/strikeagent.md) | 2 |  | 1 | 2 |  |  | 8 |
 | [Strix](../frameworks/strix.md) |  |  | 1 |  |  |  | 6 |

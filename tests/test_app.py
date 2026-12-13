@@ -514,7 +514,9 @@ def manual_hunts(fix):
 def mutations():
     muts = [("aof_match_constants", "7919[ +]*[*]", "7918[ +]*[*]"), ("aof_match_constants", "pctst(tag", "pctsx(tag"),
             ("aof_match_constants", 'aof_method="CSPROBE"', 'aof_method="CSPROBX"'), ("aof_match_constants", "191[*]193|<%=", "191[*]194|<%="),
-            ("aof_match_constants", "(^|[^a-z0-9])pstest", "pstest"), ("aof_match_constants", "([{(][ +]*191[*]193|", "(191[*]193|"),
+            ("aof_match_constants", "(^|[^a-z0-9])pstest", "pstest"), ("aof_match_constants", "(^|[^a-z0-9])pctst", "pctst"),
+            ("aof_match_constants", "(tag|cmd)[^a-z0-9]", "(tag|cmd)"), ("aof_match_constants", "(safe|xreflect)[^a-z0-9]", "(safe|xreflect)"),
+            ("aof_match_constants", "x-ps-reflect", "x-ps-reflex"), ("aof_match_constants", "doctype[ +]+pstest", "doctype[ +]+pstesz"), ("aof_match_constants", "([{(][ +]*191[*]193|", "(191[*]193|"),
             ("aof_match_constants", "cs_upm[0-9a-f]{10}", "cs_up"), ("aof_match_constants", "m[0-9a-f]{10}[.]poison[.]test", "poison[.]test"),
             ("aof_match_constants", "crlfm[0-9a-f]{10}", "crlfm"), ("aof_match_constants", "7919191[ +]*[|]", "7919192[ +]*[|]"),
             ("aof_match_constants", "p=191[*]193[)]", "q=191[*]193[)]"), ("aof_match_constants", "/vv9x-nonexistent-9271", "/vv9x-nonexistent-9272"),

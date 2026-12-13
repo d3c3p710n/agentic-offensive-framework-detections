@@ -20,7 +20,7 @@ A stealth mode exists and is off by default. When on, the agent is told to send 
 
 ## What a defender can see
 
-Several pipeline modules name the product in their client string: the cache-poisoning scanner, the JavaScript reconnaissance module, the API route brute-forcer, the subdomain-takeover checker and the probe for exposed AI endpoints. The default pipeline also has a recognisable order and pace from one source: port sweep, HTTP probe, crawl, template scan. Reverse shells call back to port 4444 when the operator opens that listener, or through a tunnel.
+Several pipeline modules name the product in their client string: the cache-poisoning scanner, the JavaScript reconnaissance module, the subdomain-takeover checker and the probe for exposed AI endpoints. The default pipeline also has a recognisable order and pace from one source: port sweep, HTTP probe, crawl, template scan. Reverse shells call back to port 4444 when the operator opens that listener, or through a tunnel.
 
 ## Indicators
 
@@ -30,10 +30,10 @@ Confidence: **high** = written into the code, **medium** = a default that a sett
 |---|---|---|---|---|---|---|---|---|
 | ua | `RedAmon-CachePoison/1.0` | exact | the attacked party | web, WAF or reverse-proxy logs | high | no | web cache poisoning scanner | [recon/cache_scan/scanner.py:103](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/cache_scan/scanner.py#L103) |
 | ua | `RedAmon-AISurfaceRecon/1.0` | exact | the attacked party | web, WAF or reverse-proxy logs | medium | no | probe for exposed AI and model-serving endpoints; a project setting with this default | [recon/helpers/probe_pack_engine.py:276](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/probe_pack_engine.py#L276) |
-| ua | `Mozilla/5.0 (compatible; RedAmon-JsRecon/1.0)` | exact | the attacked party | web, WAF or reverse-proxy logs | high | no | JavaScript file collection | [recon/main_recon_modules/js_recon.py:226](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L226) |
+| ua | `Mozilla/5.0 (compatible; RedAmon-JsRecon/1.0)` | exact | the attacked party | web, WAF or reverse-proxy logs | high | no | JavaScript reconnaissance: default header of the requests that validate discovered endpoints | [recon/main_recon_modules/js_recon.py:226](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L226) |
 | ua | `Mozilla/5.0 (compatible; RedAmon/1.0)` | exact | the attacked party | web, WAF or reverse-proxy logs | high | no | JavaScript reconnaissance follow-up requests | [recon/main_recon_modules/js_recon.py:731](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L731) |
 | ua | `Mozilla/5.0 (compatible; RedAmon/4.7)` | exact | the attacked party | web, WAF or reverse-proxy logs | high | no | subdomain takeover checks | [recon/main_recon_modules/subdomain_takeover.py:1189](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/subdomain_takeover.py#L1189) |
-| ua | `Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0` | exact | the attacked party | web, WAF or reverse-proxy logs | high | no | API route brute-forcing helper | [recon/helpers/resource_enum/kiterunner_helpers.py:102](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/resource_enum/kiterunner_helpers.py#L102) |
+| ua | `Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0` | exact | the operator's own network | egress proxy logs | high | no | download of the Kiterunner binary from GitHub releases by the route brute-forcing helper; not sent to a target | [recon/helpers/resource_enum/kiterunner_helpers.py:102](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/resource_enum/kiterunner_helpers.py#L102) |
 | ua | `RedAmon` | contains | the attacked party | web, WAF or reverse-proxy logs | high | no | any client string containing the product name | [recon/main_recon_modules/js_recon.py:226](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L226) |
 | ua | `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36` | exact | the attacked party | web, WAF or reverse-proxy logs | high | yes | JavaScript download helper; browser string cut off after the WebKit token | [recon/helpers/resource_enum/jsluice_helpers.py:637](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/resource_enum/jsluice_helpers.py#L637) |
 | ua | `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36` | exact | the attacked party | web, WAF or reverse-proxy logs | medium | yes | default header for the HTTP probe and the crawler | [recon/project_settings.py:164](https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L164) |
@@ -70,7 +70,7 @@ Operator side. Useful when you look for an installation inside your own network.
 | `redamon.ua.3` | client string in the code | high | 10 |
 | `redamon.ua.4` | client string in the code | high | 10 |
 | `redamon.ua.5` | client string in the code | high | 10 |
-| `redamon.ua.6` | client string in the code | high | 10 |
+| `redamon.ua.6` | client string of the framework's own housekeeping | high | 31 |
 | `redamon.ua.7` | client string in the code | high | 10 |
 | `family.ua.truncated` | machine-written client string or header | medium | 12 |
 | `family.ua.fixed_string` | machine-written client string or header | low | 12 |

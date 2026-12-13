@@ -500,13 +500,13 @@
     "type": "ua",
     "value": "Mozilla/5.0 (compatible; CyberStrikeAI/1.0)",
     "match": "exact",
-    "side": "victim",
-    "conf": "medium",
+    "side": "operator",
+    "conf": "high",
     "ref": "internal/websearch/search.go:175",
     "anchor": "Mozilla/5.0 (compatible; CyberStrikeAI/1.0)",
     "generic": false,
-    "logsrc": "web",
-    "note": "built-in web search client; reaches a target only if the agent researches the target's own pages",
+    "logsrc": "proxy",
+    "note": "requests of the built-in web search client to the configured search API; not sent to a target",
     "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/websearch/search.go#L175"
    },
    {
@@ -1041,7 +1041,7 @@
   "notes": {
    "execution": "Go binary plus external scanners (subfinder, httpx, naabu, katana, nuclei, sqlmap, dalfox and others). Its own HTTP client adds a fixed set of browser-like headers to every request unless a header is overridden. Out-of-band checks use interactsh, by default against the public oast.fun pool.",
    "stealth": "The built-in client imitates Chrome 141 on macOS, including client-hint headers, but the code itself notes that it does not imitate a browser's TLS handshake.",
-   "detection": "The verification payloads are constants. They include a reserved test domain (evil.pentestswarm.invalid) placed in Origin, Host and redirect parameters, the word pstest in injected values, a header named X-Pentestswarm-CRLF, a control path /vV9x-nonexistent-9271, and the multiplication 191*193 for template injection. The browser-like header set is also fixed: its Accept value lists application/json, which Chrome does not, and its client hints are sent by a Go program whose TLS handshake is not Chrome's.",
+   "detection": "The verification payloads are constants. They include a reserved test domain (evil.pentestswarm.invalid) placed in Origin, Host and redirect parameters, the word pstest in injected values, a header named X-Pentestswarm-CRLF, a control value /vV9x-nonexistent-9271 for URL-override headers, and the multiplication 191*193 for template injection. The browser-like header set is also fixed: its Accept value lists application/json, which Chrome does not, and its client hints are sent by a Go program whose TLS handshake is not Chrome's.",
    "limits": "Constants can be edited in source. The external scanners carry their own identifiers."
   },
   "indicators": [
@@ -1094,7 +1094,7 @@
     "anchor": "/vV9x-nonexistent-9271",
     "generic": false,
     "logsrc": "web",
-    "note": "control path requested by the header-based access-control probe",
+    "note": "control value of the URL-override headers (X-Original-URL and similar) on a request for /; it shows up as a requested path only behind a front end that applies such a header",
     "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/authbypassheader.go#L28"
    },
    {
@@ -1308,7 +1308,7 @@
     "anchor": "NONCE_PREFIX = \"pctst\"",
     "generic": false,
     "logsrc": "web",
-    "note": "prefix of the injection prober's markers: <pctsttag>, echo pctstcmd, and pctst plus eight random characters",
+    "note": "prefix of the injection prober's markers <pctsttag> and echo pctstcmd; a helper for a random suffix exists but nothing calls it",
     "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/inject-probe.ts#L14"
    },
    {
@@ -1482,7 +1482,7 @@
   "notes": {
    "execution": "Each tool runs in its own container. Pipeline defaults are loud: a SYN scan of the top 1000 ports at 1000 packets a second, nmap version and script scans, HTTP probing at 50 requests a second, crawling two levels deep, then nuclei at 100 requests a second with out-of-band checks switched on. Agent web traffic can be routed through an internal capture proxy, which removes the platform's own context header before forwarding.",
    "stealth": "A stealth mode exists and is off by default. When on, the agent is told to send single requests with a realistic browser string, to limit HTTP probing to two requests a second and to keep port discovery passive. The pipeline's HTTP probe and crawler send a desktop Chrome 120 string by default.",
-   "detection": "Several pipeline modules name the product in their client string: the cache-poisoning scanner, the JavaScript reconnaissance module, the API route brute-forcer, the subdomain-takeover checker and the probe for exposed AI endpoints. The default pipeline also has a recognisable order and pace from one source: port sweep, HTTP probe, crawl, template scan. Reverse shells call back to port 4444 when the operator opens that listener, or through a tunnel.",
+   "detection": "Several pipeline modules name the product in their client string: the cache-poisoning scanner, the JavaScript reconnaissance module, the subdomain-takeover checker and the probe for exposed AI endpoints. The default pipeline also has a recognisable order and pace from one source: port sweep, HTTP probe, crawl, template scan. Reverse shells call back to port 4444 when the operator opens that listener, or through a tunnel.",
    "limits": "Every pipeline value is a project setting. The named client strings sit in specific modules; a run that skips those modules does not send them."
   },
   "indicators": [
@@ -1522,7 +1522,7 @@
     "anchor": "Mozilla/5.0 (compatible; RedAmon-JsRecon/1.0)",
     "generic": false,
     "logsrc": "web",
-    "note": "JavaScript file collection",
+    "note": "JavaScript reconnaissance: default header of the requests that validate discovered endpoints",
     "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L226"
    },
    {
@@ -1555,13 +1555,13 @@
     "type": "ua",
     "value": "Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0",
     "match": "exact",
-    "side": "victim",
+    "side": "operator",
     "conf": "high",
     "ref": "recon/helpers/resource_enum/kiterunner_helpers.py:102",
     "anchor": "Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0",
     "generic": false,
-    "logsrc": "web",
-    "note": "API route brute-forcing helper",
+    "logsrc": "proxy",
+    "note": "download of the Kiterunner binary from GitHub releases by the route brute-forcing helper; not sent to a target",
     "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/resource_enum/kiterunner_helpers.py#L102"
    },
    {

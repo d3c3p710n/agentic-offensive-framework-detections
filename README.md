@@ -39,7 +39,7 @@ ARTEX is covered separately: [`artex/README.md`](artex/README.md).
 
 ## Using it
 
-**Splunk.** Install `splunk/releases/aof_detections-0.1.0.tar.gz` (SHA-256 `6362a7b69eec9a5bcde4fb029ad5e32b3a2fbd5fbd116b89f71e9ab755458820`, 33,139 bytes) and follow the
+**Splunk.** Install `splunk/releases/aof_detections-0.1.0.tar.gz` (SHA-256 `4857b5ff796c7600481e0e9e79e217543ccde846108975ba06f2903a4718c38d`, 33,486 bytes) and follow the
 [app README](splunk/aof_detections/README.md): self-tests first, then the data check, then the detections, then one alert.
 For a one-off look, paste a search from [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf); those write nothing.
 

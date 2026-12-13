@@ -34,7 +34,7 @@ Confidence: **high** = written into the code, **medium** = a default that a sett
 | path | `/check_in` | exact | a compromised host or its egress | egress proxy logs | medium | no | default beacon check-in path; the others are /tasks, /result, /upload and /file/ | [internal/c2/types.go:151](https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/c2/types.go#L151) |
 | behaviour | `beacon polls every 5 seconds by default` | contains | a compromised host or its egress | egress proxy logs | medium | no | fixed-interval outbound requests from a compromised host | [internal/c2/payload_builder.go:132](https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/c2/payload_builder.go#L132) |
 | ua | `Mozilla/5.0 (compatible; CyberStrikeAI-WebShell/1.0)` | exact | the attacked party | web, WAF or reverse-proxy logs | high | no | web shell manager; each command is a POST form field or GET parameter, named cmd by default | [internal/handler/webshell.go:809](https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/handler/webshell.go#L809) |
-| ua | `Mozilla/5.0 (compatible; CyberStrikeAI/1.0)` | exact | the attacked party | web, WAF or reverse-proxy logs | medium | no | built-in web search client; reaches a target only if the agent researches the target's own pages | [internal/websearch/search.go:175](https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/websearch/search.go#L175) |
+| ua | `Mozilla/5.0 (compatible; CyberStrikeAI/1.0)` | exact | the operator's own network | egress proxy logs | high | no | requests of the built-in web search client to the configured search API; not sent to a target | [internal/websearch/search.go:175](https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/websearch/search.go#L175) |
 | ua | `CyberStrikeAI/1.0` | exact | the attacked party | web, WAF or reverse-proxy logs | medium | no | built-in web research fetcher | [internal/webresearch/http.go:211](https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/webresearch/http.go#L211) |
 | ua | `CyberStrikeAI-ASM/1.0` | exact | the operator's own network | egress proxy logs | high | no | client of an asset-management API; added in the continuation, absent from the original | [internal/asm/arl.go:108](https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/asm/arl.go#L108) |
 
@@ -59,7 +59,7 @@ Operator side. Useful when you look for an installation inside your own network.
 | Rule id | Kind | Confidence | Search |
 |---|---|---|---|
 | `cyberstrikeai.ua.1` | client string in the code | high | 10 |
-| `cyberstrikeai.ua.2` | client string in the code | medium | 10 |
+| `cyberstrikeai.ua.2` | client string of the framework's own housekeeping | high | 31 |
 | `cyberstrikeai.ua.3` | client string in the code | medium | 10 |
 | `cyberstrikeai.ua.4` | client string of the framework's own housekeeping | high | 31 |
 | `family.ua.truncated` | machine-written client string or header | medium | 12 |
