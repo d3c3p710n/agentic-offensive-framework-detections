@@ -11,7 +11,7 @@
 | Rule sources | every rule cites file-and-line references of recorded indicators; for client-string and `Accept` rules the cited string must satisfy the rule's own condition | 71 lines cited, 42 strings matched |
 | Manual hunts | same rows as the app searches | 9 of 9 agree |
 | Deliberate faults | 70 single changes planted in the macros; the shipped self-tests must fail | 70 of 70 caught |
-| All of the above | `python3 tests/test_app.py` | 77 checks, 0 failed |
+| All of the above | `python3 tests/test_app.py` | 79 checks, 0 failed |
 | Splunk | not executed in any Splunk instance | open |
 | Splunk AppInspect | not run | open |
 | Real traffic of any framework | none captured, none generated | open |

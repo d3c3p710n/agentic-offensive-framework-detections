@@ -535,12 +535,19 @@ def detections():
 
 
 # ------------------------------------------------------------------------------------------------ manual hunts
-def tstats(rows, by, span=None, count="requests", times=False):
+def tstats(rows, by, span=None, count="requests", times=False, fill=None):
     """What `tstats count min(_time) max(_time) ... by <fields> [_time span=N]` hands to the rest of a hunt.
-    With times=True and a span, each row also carries aof_t0 and aof_t1, the first and last request time inside it."""
+    With times=True and a span, each row also carries aof_t0 and aof_t1, the first and last request time inside it.
+    As the tstats reference says: a row without a value in one of the group-by fields is left out, unless fillnull_value
+    (here: fill) names a value to put in its place."""
     groups = {}
     for r in rows:
-        key = tuple(sstr(r.get(b)) for b in by) + ((float(r["_time"]) - float(r["_time"]) % span,) if span else ())
+        vals = [r.get(b) for b in by]
+        if any(v is None for v in vals):
+            if fill is None:
+                continue
+            vals = [fill if v is None else v for v in vals]
+        key = tuple(sstr(v) for v in vals) + ((float(r["_time"]) - float(r["_time"]) % span,) if span else ())
         g = groups.setdefault(key, {"n": 0, "t": []})
         g["n"] += int(r.get("count") or 1)
         g["t"].append(float(r["_time"]))
@@ -583,14 +590,28 @@ def manual_hunts(fix):
         assert text.startswith("| "), text[:40]
         return text[2:]
 
+    def fill(code):
+        """The fillnull_value of a hunt's tstats line, if it sets one."""
+        m = re.search(r'fillnull_value="([^"]*)"', hunts[code]["query"].split("\n")[0])
+        return m.group(1) if m else None
+
     web = web_rows()
     out = splx.run(tail("A1"), tstats(web, ["src", "dest", "http_user_agent"]), {})
     want = sorted((r["src"], r["exp_named"]) for r in web if r["exp_named"] != "none")
     check("hunt A1 finds the same requests as app search 10 (%d)" % len(want), sorted((r["src"], r["rule"]) for r in out) == want)
-    out = splx.run(tail("A2"), tstats(web, ["src", "dest", "http_method", "url"]), {})
+    out = splx.run(tail("A2"), tstats(web, ["src", "dest", "http_method", "url"], fill=fill("A2")), {})
     want = sorted((r["src"], r["exp_const"]) for r in web if r["exp_const"] not in ("none", "cyberstrike.host.poison"))
     check("hunt A2 finds the same requests as app search 11, except the one that needs the Host header (%d)" % len(want),
           sorted((r["src"], r["rule"]) for r in out) == want, str(sorted(set(want) ^ {(r["src"], r["rule"]) for r in out}))[:200])
+    # a source that does not fill the method: tstats would leave those rows out, and the hunt would be silent on them
+    bare = [dict(r, http_method=None) for r in web]
+    nourl = [dict(r, url=None) for r in web]
+    want_bare = sorted((r["src"], r["exp_const"]) for r in web if r["exp_const"] not in ("none", "cyberstrike.host.poison", "cyberstrike.method.csprobe"))
+    out = splx.run(tail("A2"), tstats(bare, ["src", "dest", "http_method", "url"], fill=fill("A2")), {})
+    check("hunt A2 still finds the URL constants in rows that carry no method (%d), and reads nothing from rows without a URL" % len(want_bare),
+          fill("A2") is not None and sorted((r["src"], r["rule"]) for r in out) == want_bare and tstats(bare, ["src", "dest", "http_method", "url"]) == []
+          and splx.run(tail("A2"), tstats(nourl, ["src", "dest", "http_method", "url"], fill=fill("A2")), {}) == [],
+          str(sorted(set(want_bare) ^ {(r["src"], r["rule"]) for r in out}))[:200])
     out = splx.run(tail("A3"), tstats(web, ["src", "dest", "http_user_agent"]), {})
     want = sorted((r["src"], r["exp_art"]) for r in web if r["exp_art"] in ("family.ua.truncated", "family.ua.chrome_two_part"))
     check("hunt A3 finds the cut-off and two-number browser strings only (%d)" % len(want), sorted((r["src"], r["rule"]) for r in out) == want)
@@ -602,10 +623,16 @@ def manual_hunts(fix):
     check("hunt B2 flags the scan spread over eight sources", [(r["http_user_agent"], r["sources"], r["requests"]) for r in out] == [("Fuzz Faster U Fool v2.1.0", 8.0, 160.0)], str(out)[:200])
     out = splx.run(tail("C1"), tstats(fix["dns"], ["src", "query"], count="queries"), {})
     check("hunt C1 counts the three callback names", [(r["src"], r["queries"]) for r in out] == [("10.0.0.5", 3.0)], str(out)[:200])
-    out = splx.run(tail("D1"), tstats(fix["px"], ["src", "dest", "http_user_agent", "http_method", "url"], span=60, times=True), {})
+    d1_by = ["src", "dest", "http_user_agent", "http_method", "url"]
+    out = splx.run(tail("D1"), tstats(fix["px"], d1_by, span=60, times=True, fill=fill("D1")), {})
     check("hunt D1 flags the default-profile implant only", [r["src"] for r in out] == ["10.0.0.21"], str(out)[:200])
+    bare = [dict(r, http_method=None) for r in fix["px"]]
+    out = splx.run(tail("D1"), tstats(bare, d1_by, span=60, times=True, fill=fill("D1")), {})
+    check("hunt D1 flags the implant in proxy rows that carry no method, and reads nothing from rows without a URL",
+          fill("D1") is not None and [r["src"] for r in out] == ["10.0.0.21"] and tstats(bare, d1_by, span=60, times=True) == []
+          and splx.run(tail("D1"), tstats([dict(r, url=None) for r in fix["px"]], d1_by, span=60, times=True, fill=fill("D1")), {}) == [], str(out)[:200])
     assert "min(_time) AS aof_t0 max(_time) AS aof_t1" in hunts["D1"]["query"] and "_time span=1m" in hunts["D1"]["query"] and "Web.http_method" in hunts["D1"]["query"]
-    out = splx.run(tail("D1"), tstats(fix["pxc"], ["src", "dest", "http_user_agent", "http_method", "url"], span=60, times=True), {})
+    out = splx.run(tail("D1"), tstats(fix["pxc"], d1_by, span=60, times=True, fill=fill("D1")), {})
     check("hunt D1 finds the implant behind an inspecting proxy and stays silent on tunnels alone", sorted(r["src"] for r in out) == ["10.0.0.31", "10.0.0.33"], str(out)[:200])
     out = splx.run(tail("D1"), [dict(r, requests=r["count"]) for r in fix["pxb"]], {})
     check("hunt D1 measures five minutes between request times, not between one-minute rows", [r["src"] for r in out] == ["10.0.0.27"], str(out)[:200])

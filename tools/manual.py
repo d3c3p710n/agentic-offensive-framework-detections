@@ -49,7 +49,15 @@ N_CLASSES = len(gen.CLASSES)
 
 WEB = "| tstats summariesonly=true count AS requests min(_time) AS first_seen max(_time) AS last_seen\n    FROM datamodel=Web.Web"
 PROXY = WEB + "\n    WHERE nodename=Web.Proxy"
+# tstats leaves out every row that has no value in one of its group-by fields. Two hunts group by the HTTP method although only
+# a part of their logic needs it: they ask tstats to fill missing values, then drop the rows that lack a field they cannot do without.
+FILL = "(none)"
+FILLED = 'summariesonly=true fillnull_value="%s"' % FILL
 HUNTS = []
+
+
+def present(*fields):
+    return "where " + " AND ".join('%s!="%s"' % (f, FILL) for f in fields)
 
 
 def hunt(code, id_, title, platform, perspective, signal, telemetry, head, body, triage, caveat, reference, frameworks):
@@ -78,10 +86,11 @@ hunt("A2", "fixed-probe-constant", "A request carries a fixed probe constant", "
      "A URL holds a constant that a framework's built-in probes always send: a fixed multiplication for template "
      "injection, a marker word, a reserved test host name or an invented HTTP method. One more constant, the control "
      "value of a URL-override probe, shows up as a path only behind a front end that applies such a header.",
-     "Accelerated Web model with the full URL including the query string, the HTTP method, the client address and the "
-     "receiving application. Probes sent in a request body or a header are not visible here.",
-     WEB + "\n    BY Web.src Web.dest Web.http_method Web.url\n| rename Web.* AS *",
-     ["eval aof_method=upper(http_method), aof_txt=" + TXT_EXPR, CONST_LINES, "where isnotnull(rule)",
+     "Accelerated Web model with the full URL including the query string, the client address and the receiving "
+     "application. The HTTP method is needed for the invented-method constant only; rows without it are still read. "
+     "Probes sent in a request body or a header are not visible here.",
+     WEB.replace("summariesonly=true", FILLED) + "\n    BY Web.src Web.dest Web.http_method Web.url\n| rename Web.* AS *",
+     [present("src", "dest", "url"), "eval aof_method=upper(http_method), aof_txt=" + TXT_EXPR, CONST_LINES, "where isnotnull(rule)",
       "stats sum(requests) as requests min(first_seen) as first_seen max(last_seen) as last_seen max(url) as sample_url by src dest rule",
       CTIME, "table dest src rule requests sample_url first_seen last_seen"],
      "Open the matching requests and their responses. A probe that was answered with the computed result or with the "
@@ -159,10 +168,12 @@ hunt("D1", "implant-default-profile", "An implant with the default profile talks
      "/check_in, /tasks, /result, /upload or /file/, with a browser string that stops after the WebKit token, and at "
      "least five minutes pass between its first and its last request. The CONNECT lines that an inspecting proxy logs "
      "for each tunnel are not counted as requests.",
-     "Egress proxy logs in the Proxy dataset of the accelerated Web model with the full URL or path, the method, the "
-     "User-Agent, the internal client and the destination. TLS inspection is needed to see paths of HTTPS traffic.",
-     "| tstats summariesonly=true count AS requests min(_time) AS aof_t0 max(_time) AS aof_t1\n    FROM datamodel=Web.Web\n    WHERE nodename=Web.Proxy\n    BY Web.src Web.dest Web.http_user_agent Web.http_method Web.url _time span=1m\n| rename Web.* AS *",
-     ["eval aof_n=requests, aof_ua=lower(http_user_agent), aof_method=upper(http_method), aof_path=" + PATH_EXPR + ", aof_w=_time-(_time%3600)"] + BEACON + [
+     "Egress proxy logs in the Proxy dataset of the accelerated Web model with the full URL or path, the User-Agent, "
+     "the internal client and the destination. The method is used to set CONNECT lines aside; rows without it are "
+     "still read. TLS inspection is needed to see paths of HTTPS traffic.",
+     "| tstats " + FILLED + " count AS requests min(_time) AS aof_t0 max(_time) AS aof_t1\n    FROM datamodel=Web.Web\n    WHERE nodename=Web.Proxy\n    BY Web.src Web.dest Web.http_user_agent Web.http_method Web.url _time span=1m\n| rename Web.* AS *",
+     [present("src", "dest", "http_user_agent", "url"),
+      "eval aof_n=requests, aof_ua=lower(http_user_agent), aof_method=upper(http_method), aof_path=" + PATH_EXPR + ", aof_w=_time-(_time%3600)"] + BEACON + [
          "where aof_beacon=1", CTIME, "table src dest requests paths first_seen last_seen"],
      "Isolate the internal host and identify the process that makes the requests. The destination is the operator's "
      "listener; record it and look for other hosts that contact it.",

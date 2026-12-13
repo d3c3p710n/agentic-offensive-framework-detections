@@ -10,7 +10,7 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 - **ARTEX** has its own field guide and machine-learning app: [`artex/`](artex/).
 
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
-> instance. The matching logic was executed offline on test rows (77 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
+> instance. The matching logic was executed offline on test rows (79 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
 > The searches were also measured on two days of synthetic logs in which the frameworks' traffic is modelled from the records,
 > and changed where that showed a gap: [docs/EFFICACY.md](docs/EFFICACY.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
@@ -41,7 +41,7 @@ ARTEX is covered separately: [`artex/README.md`](artex/README.md).
 
 ## Using it
 
-**Splunk.** Install `splunk/releases/aof_detections-0.2.0.tar.gz` (SHA-256 `aff7e916c5ab658610103168d66c7306117c4353f320edbc8658fd7c80c540ed`, 37,023 bytes) and follow the
+**Splunk.** Install `splunk/releases/aof_detections-0.2.0.tar.gz` (SHA-256 `d4c493c4c5a3cf5909a96054cd47fe8530e9268e5889666cab1ef4cc49e9b035`, 37,023 bytes) and follow the
 [app README](splunk/aof_detections/README.md): self-tests first, then the data check, then the detections, then one alert.
 For a one-off look, paste a search from [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf); those write nothing.
 
