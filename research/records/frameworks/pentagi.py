@@ -21,7 +21,7 @@ F.note("limits", """The port base and the worker image are settings. The model p
 
 F.ind("port", "28000-29999", "victim", "medium", "backend/pkg/docker/client.go:36",
       "published listener ports on the operator host, two per flow, used for reverse connections and out-of-band callbacks",
-      match="regex", anchor="BaseContainerPortsNumber  = 28000", logsrc="network")
+      match="range", anchor="BaseContainerPortsNumber  = 28000", logsrc="network")
 F.ind("behaviour", "two listener ports per flow", "victim", "medium", "backend/pkg/docker/client.go:44",
       "the agent has exactly two callback ports to work with", match="contains", anchor="containerPortsNumber        = 2", logsrc="network")
 F.ind("ua", "PentAGI/1.0", "operator", "high", "backend/pkg/tools/searchers/searxng.go:121", "search requests to a SearXNG instance", logsrc="proxy")

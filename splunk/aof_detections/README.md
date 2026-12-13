@@ -1,6 +1,6 @@
 # Agentic Offensive Framework Detections
 
-Version 0.1.1. App folder: `aof_detections`. Built with Mythos 5.2.
+Version 0.1.2. App folder: `aof_detections`. Built with Mythos 5.2.
 
 Splunk content that looks for **LLM-driven offensive frameworks used against your own infrastructure**. It covers
 17 open-source frameworks. Every rule was derived by reading the framework's public source code at a pinned
@@ -9,7 +9,7 @@ commit, and every rule names the file and line it comes from (`lookups/aof_rules
 > **Read this first.** None of the frameworks was run, and the SPL in this app has **not been executed inside a Splunk
 > instance**: none was available where it was built. The row-level logic of every report except the two AI Toolkit model reports
 > (41 and 42, which need `fit` and `apply`) was executed offline with a small
-> model of SPL (63 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
+> model of SPL (68 checks, 68 deliberate faults all caught), which is not the same thing. Step 2 below
 > runs six self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
 > an attack: an approved penetration test with the same tool produces the same findings.
 
@@ -33,11 +33,11 @@ Not captured by the CIM Web data model, and therefore only seen when you use raw
 
 Every report is called `AOF - <number> - <title>`, so the list under **Reports** is already in order.
 
-1. **Install.** Splunk Enterprise: *Apps > Manage Apps > Install app from file*, choose `aof_detections-0.1.1.tar.gz`.
+1. **Install.** Splunk Enterprise: *Apps > Manage Apps > Install app from file*, choose `aof_detections-0.1.2.tar.gz`.
    Splunk Cloud: upload it as a private app; Splunk vets private apps with AppInspect on upload, and AppInspect has not been
    run on this package.
 2. **Self-test.** Run reports **90** to **95**. Each returns one row that must say `PASS`; `rows` is 87, 20,
-   33, 16, 5 and 9. A `FAIL`, an error or another row count means the SPL behaves differently
+   33, 16, 7 and 9. A `FAIL`, an error or another row count means the SPL behaves differently
    in your Splunk than in the offline model. Stop there and report it.
 3. **Create the index.** Create `aof_summary` (or set `aof_summary_index` to an index you already restrict). Limit who may
    read and write it.
@@ -140,6 +140,8 @@ summary index with `source="aof_hits"`: `_time`, `win` (window start), `src`, `d
 `aof_conf`, `requests`, `first_seen`, `last_seen`, `sample_url`, `sample_client`, `aof_desc`, `aof_rev`.
 
 - Only windows that lie completely inside the search time range are stored.
+- The readers deliver one row per minute, so `first_seen` and `last_seen` are minute starts. The exception is search 30:
+  its rule depends on a duration, so it reads the time of the first and the last request of each row and stores those.
 - A search that is run again for the same window stores a new revision (`aof_rev` is the search start time). The rollup
   counts the newest revision of each finding. Count raw summary rows and you count revisions.
 - `sample_url` and `sample_client` come from the attacker. They are cut to 200 and 160 characters and every character
@@ -172,8 +174,8 @@ give the roles read access to the summary index. Check the effective permissions
 | Check | Result |
 |---|---|
 | Source references of all 92 indicators, 55 tool defaults and 16 exposure facts re-read from the pinned commits | 0 mismatches |
-| Offline checks (`tests/test_app.py` in the source repository) | 63 of 63 pass |
-| Deliberate faults planted in the macros, caught by the shipped self-tests | 66 of 66 |
+| Offline checks (`tests/test_app.py` in the source repository) | 68 of 68 pass |
+| Deliberate faults planted in the macros, caught by the shipped self-tests | 68 of 68 |
 | Executed in Splunk | no |
 | AppInspect | not run |
 
@@ -249,5 +251,6 @@ separate projects with their own licences; the short strings quoted from their c
 
 | Version | Date | Change |
 |---|---|---|
-| 0.1.1 | 2026-12-13 | Licence text added as `LICENSE.md`. Comments at the top of the generated files name the generator. Searches, macros and lookups are those of 0.1.0. |
+| 0.1.2 | 2026-12-13 | Report 20 counts each probing request once, also when its URL matches several classes; before, three requests that matched four classes each reached the threshold of 12. Report 30 measures the five minutes from the first to the last request; before, it measured between one-minute rows and could be up to a minute short. The indicator table labels port ranges and behaviour descriptions as such. |
+| 0.1.1 | 2026-12-13 | Licence text added as `LICENSE.md`. Comments at the top of the generated files name the generator. Searches, macros and lookups are those of 0.1.0. Not offered on threatdossier.com. |
 | 0.1.0 | 2026-12-13 | First release, published on threatdossier.com (SHA-256 `3eca1385a8d546daf94787518263bb3ee8718b237727a7956e2d19f27d901552`). |

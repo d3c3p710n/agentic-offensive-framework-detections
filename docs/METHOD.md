@@ -17,6 +17,8 @@ reference `path:line` at the pinned commit.
   - **medium**: a default that a setting or a model decision changes;
   - **low**: guidance in a prompt, which the model may or may not follow.
   Indicators that other software also sends are marked as shared.
+  The match mode says how to read the value: `exact`, `prefix`, `contains`, `regex` (a regular expression), `range` (an
+  inclusive range of port numbers) or `description` (a behaviour put into words; there is no string to match).
 - **Tool defaults**: the options with which the framework calls scanners and other tools.
 - **Exposed services**: ports of the framework's own consoles and listeners.
 

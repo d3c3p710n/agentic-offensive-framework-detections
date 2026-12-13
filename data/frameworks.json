@@ -45,7 +45,7 @@
    {
     "type": "behaviour",
     "value": "retry with an imitated Chrome 124 TLS handshake after an anti-bot page",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "high",
     "ref": "src/cai/tools/web/fetch_url.py:309",
@@ -117,7 +117,7 @@
    {
     "type": "behaviour",
     "value": "up to 4 concurrent workers per project, 8 overall",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "dispatch.example.yaml:17",
@@ -130,7 +130,7 @@
    {
     "type": "behaviour",
     "value": "explore tasks are cut off after 300 seconds",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "dispatch.example.yaml:39",
@@ -143,7 +143,7 @@
    {
     "type": "behaviour",
     "value": "worker container uses host networking",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "dispatch.example.yaml:46",
@@ -473,7 +473,7 @@
    {
     "type": "behaviour",
     "value": "beacon polls every 5 seconds by default",
-    "match": "contains",
+    "match": "description",
     "side": "host",
     "conf": "medium",
     "ref": "internal/c2/payload_builder.go:132",
@@ -933,7 +933,7 @@
    {
     "type": "port",
     "value": "28000-29999",
-    "match": "regex",
+    "match": "range",
     "side": "victim",
     "conf": "medium",
     "ref": "backend/pkg/docker/client.go:36",
@@ -946,7 +946,7 @@
    {
     "type": "behaviour",
     "value": "two listener ports per flow",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "backend/pkg/docker/client.go:44",
@@ -1242,7 +1242,7 @@
    {
     "type": "behaviour",
     "value": "up to 4 tool calls in parallel",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "pentestagent/agents/base_agent.py:20",
@@ -1366,7 +1366,7 @@
    {
     "type": "behaviour",
     "value": "at most 120 requests per injection-probe call",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "high",
     "ref": "packages/opencode/src/tool/inject-probe.ts:9",
@@ -1430,7 +1430,7 @@
    {
     "type": "behaviour",
     "value": "supervisor 4 turns, executor 12 turns per trial",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "low",
     "ref": "pentestgpt_agent/src/pentestgpt_agent/trial.py:54",
@@ -1619,7 +1619,7 @@
    {
     "type": "behaviour",
     "value": "port sweep, HTTP probe, crawl and template scan in sequence from one source",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "recon/project_settings.py:210",
@@ -1632,7 +1632,7 @@
    {
     "type": "behaviour",
     "value": "stealth mode off by default",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "recon/project_settings.py:76",
@@ -1758,7 +1758,7 @@
    {
     "type": "behaviour",
     "value": "automation flags removed and navigator.webdriver deleted",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "high",
     "ref": "apps/worker/src/ai/playwright-config-writer.ts:60",
@@ -1771,7 +1771,7 @@
    {
     "type": "behaviour",
     "value": "five exploitation agents run at the same time",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "high",
     "ref": "apps/worker/src/ai/output-formatters.ts:173",
@@ -1887,7 +1887,7 @@
    {
     "type": "behaviour",
     "value": "each connection leaves from the next of 8 public proxies",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "backend/atkbrain/proxy/enforce.py:106",
@@ -1900,7 +1900,7 @@
    {
     "type": "behaviour",
     "value": "eight proxies are picked per command",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "backend/atkbrain/exec/runner.py:92",
@@ -1977,7 +1977,7 @@
    {
     "type": "behaviour",
     "value": "automation flag removed, language forced to en-US",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "containers/Dockerfile:126",
@@ -1990,7 +1990,7 @@
    {
     "type": "behaviour",
     "value": "web traffic of every tool is re-sent by one intercepting proxy",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "medium",
     "ref": "containers/docker-entrypoint.sh:92",
@@ -2003,7 +2003,7 @@
    {
     "type": "behaviour",
     "value": "no identifiable names or markers in requests",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "low",
     "ref": "strix/agents/prompts/system_prompt.jinja:26",
@@ -2016,7 +2016,7 @@
    {
     "type": "behaviour",
     "value": "randomise inputs, rotate headers, throttle and back off",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "low",
     "ref": "strix/agents/prompts/system_prompt.jinja:202",
@@ -2029,7 +2029,7 @@
    {
     "type": "behaviour",
     "value": "several scans in parallel",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "low",
     "ref": "strix/agents/prompts/system_prompt.jinja:170",
@@ -2096,7 +2096,7 @@
    {
     "type": "behaviour",
     "value": "Meterpreter sessions can be fronted by a content-delivery network",
-    "match": "contains",
+    "match": "description",
     "side": "victim",
     "conf": "low",
     "ref": "docs/en/guide/handler_and_payload.md:37",

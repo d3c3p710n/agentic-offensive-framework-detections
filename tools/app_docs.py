@@ -183,6 +183,8 @@ summary index with `source="aof_hits"`: `_time`, `win` (window start), `src`, `d
 `aof_conf`, `requests`, `first_seen`, `last_seen`, `sample_url`, `sample_client`, `aof_desc`, `aof_rev`.
 
 - Only windows that lie completely inside the search time range are stored.
+- The readers deliver one row per minute, so `first_seen` and `last_seen` are minute starts. The exception is search 30:
+  its rule depends on a duration, so it reads the time of the first and the last request of each row and stores those.
 - A search that is run again for the same window stores a new revision (`aof_rev` is the search start time). The rollup
   counts the newest revision of each finding. Count raw summary rows and you count revisions.
 - `sample_url` and `sample_client` come from the attacker. They are cut to 200 and 160 characters and every character
@@ -239,7 +241,8 @@ separate projects with their own licences; the short strings quoted from their c
 
 | Version | Date | Change |
 |---|---|---|
-| 0.1.1 | 2026-12-13 | Licence text added as `LICENSE.md`. Comments at the top of the generated files name the generator. Searches, macros and lookups are those of 0.1.0. |
+| 0.1.2 | 2026-12-13 | Report 20 counts each probing request once, also when its URL matches several classes; before, three requests that matched four classes each reached the threshold of 12. Report 30 measures the five minutes from the first to the last request; before, it measured between one-minute rows and could be up to a minute short. The indicator table labels port ranges and behaviour descriptions as such. |
+| 0.1.1 | 2026-12-13 | Licence text added as `LICENSE.md`. Comments at the top of the generated files name the generator. Searches, macros and lookups are those of 0.1.0. Not offered on threatdossier.com. |
 | 0.1.0 | 2026-12-13 | First release, published on threatdossier.com (SHA-256 `3eca1385a8d546daf94787518263bb3ee8718b237727a7956e2d19f27d901552`). |
 """
 

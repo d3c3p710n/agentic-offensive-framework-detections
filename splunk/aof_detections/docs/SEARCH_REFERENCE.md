@@ -1,4 +1,4 @@
-# Agentic Offensive Framework Detections 0.1.1: search reference
+# Agentic Offensive Framework Detections 0.1.2: search reference
 
 ## Reports
 
@@ -12,7 +12,7 @@
 | **AOF - 21 - Detect - One scan spread over many sources** | A wordlist scan sent through a rotating proxy list arrives as many sources that each fetch different, mostly missing paths with the same client string in the same five minutes. Writes findings. | `14,29,44,59 * * * *`, `-29m@m` to `-14m@m`. Ships unscheduled. |
 | **AOF - 22 - Detect - Probing followed by a connection back from the probed server** | Joins allowed outbound connections from your servers with the sources this app flagged in the last 24 hours, on the ports the frameworks use by default for reverse shells and tunnels. Set the macro aof_server_hosts first. Writes findings. | `2,17,32,47 * * * *`, `-32m@m` to `-17m@m`. Ships unscheduled. |
 | **AOF - 23 - Detect - Out-of-band callback names resolved by servers** | A server that resolves a random name under a public callback pool has usually just executed an injected command or fetched an injected address. Set the macro aof_server_hosts first, or every client that resolves such a name is reported. Writes findings. | `1,16,31,46 * * * *`, `-31m@m` to `-16m@m`. Ships unscheduled. |
-| **AOF - 30 - Detect - Implant with default profile on the egress proxy** | Outbound requests from one internal host to one destination that use only the implant's five default paths with the cut-off browser string, ten or more times over five minutes or longer within one clock hour. Hourly. Writes findings. | `6 * * * *`, `-66m@m` to `-6m@m`. Ships unscheduled. |
+| **AOF - 30 - Detect - Implant with default profile on the egress proxy** | Outbound requests from one internal host to one destination that use only the implant's five default paths with the cut-off browser string, ten or more times within one clock hour, with at least five minutes between the first and the last request. Hourly. Writes findings. | `6 * * * *`, `-66m@m` to `-6m@m`. Ships unscheduled. |
 | **AOF - 31 - Detect - Framework client strings leaving your own network** | The same client strings seen going out through your proxy mean one of the frameworks is running inside your network. Put your own test machines on the allow-list. Writes findings. | `4,19,34,49 * * * *`, `-34m@m` to `-19m@m`. Ships unscheduled. |
 | **AOF - 32 - Detect - Host artefacts of generated post-exploitation scripts** | File names and script text that the CyberStrike post-exploitation generators write on a compromised Linux or Windows host. Fill in the macro aof_endpoint_rows first. Writes findings. | `5,20,35,50 * * * *`, `-35m@m` to `-20m@m`. Ships unscheduled. |
 | **AOF - 40 - Build - Site KPIs (every 15 min)** | Three numbers per 15 minutes for the whole site: requests with machine-written client strings, requests with probe constants, and sources that probed three or more vulnerability classes. Feeds searches 41 and 42. | `3,18,33,48 * * * *`, `-33m@m` to `-18m@m`. Ships unscheduled. |
@@ -24,7 +24,7 @@
 | **AOF - 91 - Selftest - Rollup tiers** | Runs the rollup on shipped findings and compares the tier of each source with the expected tier. Must show PASS. | run by hand. |
 | **AOF - 92 - Selftest - Vulnerability classes** | Runs the vulnerability-class patterns on shipped test requests, encoded and plain, and compares with the expected classes. Must show PASS. | run by hand. |
 | **AOF - 93 - Selftest - Callback names** | Runs the callback-name pattern on shipped DNS names, including look-alikes. Must show PASS. | run by hand. |
-| **AOF - 94 - Selftest - Implant rule** | Runs the implant rule on shipped proxy requests: one default-profile implant and four look-alikes. Must show PASS. | run by hand. |
+| **AOF - 94 - Selftest - Implant rule** | Runs the implant rule on shipped proxy requests: two default-profile implants and five look-alikes, two of them as one-minute rows whose first and last request times decide. Must show PASS. | run by hand. |
 | **AOF - 95 - Selftest - Host artefacts** | Runs the host artefact patterns on shipped command lines and script text. Must show PASS. | run by hand. |
 
 ## Macros
@@ -41,7 +41,7 @@
 | `aof_proxy_tstats_filter` | Filter that keeps only your egress proxy's rows in the Web data model, in tstats syntax. Default: the Proxy dataset. IMPORTANT: this must not match your inbound web server logs, or searches 30 and 31 will report visitors as internal hosts. |
 | `aof_web_rows_raw` | Alternative: rows straight from raw web or WAF logs. Replace YOUR_WEB_INDEX and YOUR_WEB_SOURCETYPE. Use this when you log the Accept header or request bodies, which the data model does not carry. |
 | `aof_web_rows` | Which inbound web rows the searches read. Point it at aof_web_rows_raw if you prefer raw logs. |
-| `aof_proxy_rows` | Outbound web rows from your egress proxy (see aof_proxy_tstats_filter). |
+| `aof_proxy_rows` | Outbound web rows from your egress proxy (see aof_proxy_tstats_filter). Each one-minute row also carries the time of its first and last request (aof_t0, aof_t1), because the row time itself is rounded down to the minute. |
 | `aof_dns_rows` | DNS queries from the CIM Network Resolution data model: one row per five minutes, client and name. |
 | `aof_net_rows` | Allowed connections from the CIM Network Traffic data model. |
 | `aof_endpoint_rows` | Endpoint rows: process command lines, file events and PowerShell script blocks. Replace the placeholders; the searches read the field host_text. |
@@ -62,7 +62,7 @@
 | `aof_ml_hits` | Findings of the ARTEX ML pack, read as behaviour evidence by the rollup. Returns nothing when that pack is not installed or its index is not readable. |
 | `aof_oob_match` | Marks DNS names under the public interactsh callback pools. The name is wrapped in a leading dot and a trailing dot and space, so the pattern needs no end-of-text anchor. |
 | `aof_callback_ports` | Ports the frameworks use by default for reverse connections: 28000-29999 (PentAGI), 4444 (RedAmon), 8000 (PentestCode tunnel). |
-| `aof_beacon_rule` | CyberStrikeAI implant with default profile: only the five default paths, the cut-off browser string, for at least five minutes. |
+| `aof_beacon_rule` | CyberStrikeAI implant with default profile: only the five default paths, the cut-off browser string, and at least five minutes between the first and the last request. Reads the request times of each row (aof_t0, aof_t1) and falls back to the row time where a reader does not supply them. |
 | `aof_host_norm` | Lower-cases the endpoint text field. |
 | `aof_match_host` | Sets aof_host to the rule id for host artefacts of generated post-exploitation scripts. |
 | `aof_density_options` | Options for DensityFunction. dist=auto lets the toolkit pick the distribution. |

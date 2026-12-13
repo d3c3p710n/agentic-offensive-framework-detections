@@ -18,7 +18,7 @@ BY_SLUG = {f["slug"]: f for f in FW}
 
 APP_ID = "aof_detections"
 APP_LABEL = "Agentic Offensive Framework Detections"
-APP_VERSION = "0.1.1"
+APP_VERSION = "0.1.2"
 PFX = "AOF - "
 TRUNC_UA_ORIG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 TRUNC_UA = TRUNC_UA_ORIG.lower()
@@ -248,9 +248,11 @@ macro("aof_web_rows_raw",
       "Use this when you log the Accept header or request bodies, which the data model does not carry.")
 macro("aof_web_rows", "`aof_web_rows_cim`", "Which inbound web rows the searches read. Point it at aof_web_rows_raw if you prefer raw logs.")
 macro("aof_proxy_rows",
-      '| tstats `aof_summariesonly` fillnull_value="(none)" count from datamodel=Web.Web where `aof_proxy_tstats_filter` by Web.src Web.dest '
+      '| tstats `aof_summariesonly` fillnull_value="(none)" count min(_time) as aof_t0 max(_time) as aof_t1 from datamodel=Web.Web '
+      'where `aof_proxy_tstats_filter` by Web.src Web.dest '
       'Web.http_user_agent Web.http_method Web.url Web.status _time span=1m | rename Web.* as *',
-      "Outbound web rows from your egress proxy (see aof_proxy_tstats_filter).")
+      "Outbound web rows from your egress proxy (see aof_proxy_tstats_filter). Each one-minute row also carries the time of its "
+      "first and last request (aof_t0, aof_t1), because the row time itself is rounded down to the minute.")
 macro("aof_dns_rows",
       '| tstats `aof_summariesonly` count from datamodel=Network_Resolution where DNS.query=* by DNS.src DNS.query _time span=5m '
       '| rename DNS.* as *', "DNS queries from the CIM Network Resolution data model: one row per five minutes, client and name.")
@@ -323,12 +325,15 @@ macro("aof_oob_match",
 macro("aof_callback_ports", CALLBACK_PORTS,
       "Ports the frameworks use by default for reverse connections: 28000-29999 (PentAGI), 4444 (RedAmon), 8000 (PentestCode tunnel).")
 macro("aof_beacon_rule",
-      'eval aof_bpath=if(in(aof_path,"/check_in","/tasks","/result","/upload") OR match(aof_path,"^/file/"),aof_n,0) '
-      '| stats sum(aof_n) as requests sum(aof_bpath) as beacon_requests dc(aof_path) as paths min(_time) as first_seen '
-      'max(_time) as last_seen values(aof_path) as path_list by src dest aof_ua aof_w '
+      'eval aof_t0=coalesce(aof_t0,_time), aof_t1=coalesce(aof_t1,_time), '
+      'aof_bpath=if(in(aof_path,"/check_in","/tasks","/result","/upload") OR match(aof_path,"^/file/"),aof_n,0) '
+      '| stats sum(aof_n) as requests sum(aof_bpath) as beacon_requests dc(aof_path) as paths min(aof_t0) as first_seen '
+      'max(aof_t1) as last_seen values(aof_path) as path_list by src dest aof_ua aof_w '
       '| eval span=last_seen-first_seen, aof_beacon=if(beacon_requests>=10 AND beacon_requests=requests AND aof_ua=%s AND span>=300,1,0)'
       % q(TRUNC_UA),
-      "CyberStrikeAI implant with default profile: only the five default paths, the cut-off browser string, for at least five minutes.")
+      "CyberStrikeAI implant with default profile: only the five default paths, the cut-off browser string, and at least five "
+      "minutes between the first and the last request. Reads the request times of each row (aof_t0, aof_t1) and falls back to the "
+      "row time where a reader does not supply them.")
 macro("aof_host_norm", 'eval aof_host_txt=lower(coalesce(host_text,""))', "Lower-cases the endpoint text field.")
 macro("aof_match_host", case_expr("aof_host", [r for r in OTHER if r["kind"] == "host_artifact"]),
       "Sets aof_host to the rule id for host artefacts of generated post-exploitation scripts.")
@@ -432,7 +437,7 @@ ss("12", "Detect - Machine-written client strings and non-browser Accept values"
 ss("20", "Detect - Several vulnerability classes probed from one source",
    pipe("`aof_web_rows`", "`aof_allowlist_filter`", "`aof_norm`", "`aof_classes`", "where aof_payload>0", win(900), "`aof_hit_fields`",
         "stats " + " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in CLASSES)
-        + " sum(aof_payload) as requests min(_time) as first_seen max(_time) as last_seen max(sample_url) as sample_url "
+        + " sum(aof_n) as requests min(_time) as first_seen max(_time) as last_seen max(sample_url) as sample_url "
           "max(sample_client) as sample_client by src dest aof_w",
         "eval classes=" + "+".join("if(c_%s>0,1,0)" % n for n, _ in CLASSES),
         "where classes>=4 AND requests>=12",
@@ -480,7 +485,8 @@ ss("30", "Detect - Implant with default profile on the egress proxy",
         'eval aof_rule="cyberstrikeai.beacon.paths", sample_url=mvjoin(path_list,","), sample_client=aof_ua, _time=last_seen, win=aof_w',
         "`aof_rule_info`", HIT_TABLE, "`aof_collect`"),
    "Outbound requests from one internal host to one destination that use only the implant's five default paths with the cut-off "
-   "browser string, ten or more times over five minutes or longer within one clock hour. Hourly. Writes findings.",
+   "browser string, ten or more times within one clock hour, with at least five minutes between the first and the last request. "
+   "Hourly. Writes findings.",
    kind="tiled", cron="6 * * * *", earliest="-66m@m", latest="-6m@m")
 ss("31", "Detect - Framework client strings leaving your own network",
    pipe("`aof_proxy_rows`", "`aof_allowlist_filter`", "`aof_norm`", "`aof_match_named`", "where isnotnull(aof_named)", "eval aof_rule=aof_named",
@@ -576,10 +582,12 @@ ss("93", "Selftest - Callback names",
    pipe("| inputlookup aof_selftest_dns.csv", "eval _time=tonumber(t)", "`aof_oob_match`", "eval ok=if(aof_oob=exp_oob,1,0)", *PASS),
    "Runs the callback-name pattern on shipped DNS names, including look-alikes. Must show PASS.")
 ss("94", "Selftest - Implant rule",
-   pipe("| inputlookup aof_selftest_proxy.csv", "eval _time=tonumber(t)", "`aof_norm`", "eval aof_w=_time-(_time%3600)", "`aof_beacon_rule`",
+   pipe("| inputlookup aof_selftest_proxy.csv", "eval _time=tonumber(t), aof_t0=tonumber(t0), aof_t1=tonumber(t1)", "`aof_norm`",
+        "eval aof_w=_time-(_time%3600)", "`aof_beacon_rule`",
         "lookup aof_selftest_expected src OUTPUT beacon as exp_beacon",
         "eval ok=if(aof_beacon=exp_beacon,1,0)", *PASS),
-   "Runs the implant rule on shipped proxy requests: one default-profile implant and four look-alikes. Must show PASS.")
+   "Runs the implant rule on shipped proxy requests: two default-profile implants and five look-alikes, two of them as one-minute "
+   "rows whose first and last request times decide. Must show PASS.")
 ss("95", "Selftest - Host artefacts",
    pipe("| inputlookup aof_selftest_host.csv", "eval _time=tonumber(t)", "`aof_host_norm`", "`aof_match_host`", 'eval got=coalesce(aof_host,"none")',
         "eval ok=if(got=exp_host,1,0)", *PASS),
@@ -780,8 +788,9 @@ def selftest_proxy():
     """(rows, expected flag per source) for the implant rule."""
     rows, exp = [], {}
 
-    def req(src, dest, path, ua, t):
-        rows.append(dict(_time=T0 + t, src=src, dest=dest, http_user_agent=ua, http_method="POST", url="https://%s%s" % (dest, path), status=200))
+    def req(src, dest, path, ua, t, t0=None, t1=None):
+        rows.append(dict(_time=T0 + t, src=src, dest=dest, http_user_agent=ua, http_method="POST", url="https://%s%s" % (dest, path), status=200,
+                         t0=None if t0 is None else T0 + t0, t1=None if t1 is None else T0 + t1))
 
     for i in range(14):                                            # default profile: only the default paths, cut-off string, 6.5 minutes
         req("10.9.0.21", "203.0.113.200", ("/check_in", "/tasks", "/result")[i % 3], TRUNC_UA_ORIG, 30 * i)
@@ -799,6 +808,15 @@ def selftest_proxy():
     for i in range(14):                                            # everything right, but over 39 seconds only
         req("10.9.0.25", "203.0.113.204", "/check_in", TRUNC_UA_ORIG, 3 * i)
     exp["10.9.0.25"] = 0
+    # One-minute rows as the proxy reader delivers them: the row time is the start of the minute, t0 and t1 are the request times.
+    for i in range(5):                                             # requests from 00:00:59 to 00:05:00: 241 seconds, rows five minutes apart
+        req("10.9.0.26", "203.0.113.205", "/check_in", TRUNC_UA_ORIG, 0, 59, 59)
+        req("10.9.0.26", "203.0.113.205", "/tasks", TRUNC_UA_ORIG, 300, 300, 300)
+    exp["10.9.0.26"] = 0
+    for i in range(5):                                             # requests from 00:00:40 to 00:05:50: 310 seconds
+        req("10.9.0.27", "203.0.113.206", "/check_in", TRUNC_UA_ORIG, 0, 40, 40)
+        req("10.9.0.27", "203.0.113.206", "/result", TRUNC_UA_ORIG, 300, 350, 350)
+    exp["10.9.0.27"] = 1
     return rows, exp
 
 
@@ -880,7 +898,7 @@ def build(out_dir):
     w("LICENSE.md", open(os.path.join(ROOT, "LICENSE"), encoding="utf-8").read())
     w("default/app.conf",
       "# %s - generated by tools/gen.py, do not edit by hand (use local/ for overrides)\n"
-      "[install]\nis_configured = false\nbuild = 2\n\n[ui]\nis_visible = true\nlabel = %s\n\n[launcher]\nauthor = d3c3p710n\n"
+      "[install]\nis_configured = false\nbuild = 3\n\n[ui]\nis_visible = true\nlabel = %s\n\n[launcher]\nauthor = d3c3p710n\n"
       "description = Detections for LLM-driven offensive frameworks aimed at your infrastructure, built from static analysis of "
       "their public source code. Signature, behaviour and AI Toolkit searches.\n"
       "version = %s\n\n[package]\nid = %s\ncheck_for_updates = false\n\n[id]\nname = %s\nversion = %s\n"
@@ -914,7 +932,7 @@ def build(out_dir):
     hits, tiers = selftest_hits()
     w("lookups/aof_selftest_hits.csv", csv_text(["t", "win", "src", "dest", "aof_rule", "aof_kind", "aof_conf", "aof_framework", "aof_rev"], hits))
     prox, exp_beacon = selftest_proxy()
-    w("lookups/aof_selftest_proxy.csv", csv_text(["t", "src", "dest", "http_user_agent", "http_method", "url", "status"], prox))
+    w("lookups/aof_selftest_proxy.csv", csv_text(["t", "src", "dest", "http_user_agent", "http_method", "url", "status", "t0", "t1"], prox))
     assert not set(tiers) & set(exp_beacon)
     w("lookups/aof_selftest_expected.csv", csv_text(["src", "tier", "beacon"],
                                                     [dict(src=k, tier=v) for k, v in sorted(tiers.items())]

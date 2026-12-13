@@ -28,9 +28,9 @@ Confidence: **high** = written into the code, **medium** = a default that a sett
 
 | Type | Value | Match | Seen by | Where to look | Confidence | Shared | What it is | Source |
 |---|---|---|---|---|---|---|---|---|
-| behaviour | `up to 4 concurrent workers per project, 8 overall` | contains | the attacked party | web, WAF or reverse-proxy logs | medium | no | parallel independent probing sessions from one source | [dispatch.example.yaml:17](https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L17) |
-| behaviour | `explore tasks are cut off after 300 seconds` | contains | the attacked party | web, WAF or reverse-proxy logs | medium | no | activity arrives in bursts of at most about five minutes per intent | [dispatch.example.yaml:39](https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L39) |
-| behaviour | `worker container uses host networking` | contains | the attacked party | web, WAF or reverse-proxy logs | medium | no | scans and callback listeners share the operator host's address | [dispatch.example.yaml:46](https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L46) |
+| behaviour | `up to 4 concurrent workers per project, 8 overall` | description | the attacked party | web, WAF or reverse-proxy logs | medium | no | parallel independent probing sessions from one source | [dispatch.example.yaml:17](https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L17) |
+| behaviour | `explore tasks are cut off after 300 seconds` | description | the attacked party | web, WAF or reverse-proxy logs | medium | no | activity arrives in bursts of at most about five minutes per intent | [dispatch.example.yaml:39](https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L39) |
+| behaviour | `worker container uses host networking` | description | the attacked party | web, WAF or reverse-proxy logs | medium | no | scans and callback listeners share the operator host's address | [dispatch.example.yaml:46](https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L46) |
 
 ## Tools it drives and their defaults
 

@@ -278,6 +278,14 @@ def detections():
     out = run(body("20"), enc)
     check("search 20 decodes single and double URL encoding", [(r["src"], r["aof_desc"][:2]) for r in out] == [("203.0.113.53", "6 ")], str([(r.get("src"), r.get("aof_desc")) for r in out]))
 
+    # One URL can match several classes. Such a request counts once towards the 12 probing requests.
+    poly = "/x?q=<script>alert(1)</script>&f=../../../../etc/passwd&u=http://169.254.169.254/&id=1' or '1'='1"
+    rows20b = [W("203.0.113.54", poly + "&n=%d" % j, ua="x", t=T0 + j) for j in range(3)]
+    rows20b += [W("203.0.113.55", poly + "&n=%d" % j, ua="x", t=T0 + j) for j in range(12)]
+    out = run(body("20"), rows20b)
+    check("search 20 counts a request that matches four classes once: 3 such requests are below the threshold, 12 are a finding with requests=12",
+          [(r["src"], r["aof_desc"][:2], r["requests"]) for r in out] == [("203.0.113.55", "4 ", 12.0)], str([(r.get("src"), r.get("aof_desc"), r.get("requests")) for r in out]))
+
     # search 21: one scan spread over many sources
     rows21 = [W("192.0.2.%d" % (10 + i % 8), "/w%03d" % i, ua="Fuzz Faster U Fool v2.1.0", t=T0 + i, status=404) for i in range(160)]
     rows21 += [W("192.0.2.99", "/g%03d" % i, ua="gobuster/3.6", t=T0 + 900 + i, status=404) for i in range(160)]     # one source: not this rule
@@ -325,6 +333,17 @@ def detections():
     px += [W("10.0.0.25", "https://203.0.113.204/check_in", ua=TRUNC, t=T0 + i, dest="203.0.113.204") for i in range(20)]            # 20 seconds only
     out = run(body("30"), px)
     check("search 30 flags only the default-profile implant", [(r["src"], r["aof_framework"], r["aof_kind"]) for r in out] == [("10.0.0.21", "CyberStrikeAI", "beacon")], str(out)[:300])
+
+    def minute_row(src, dest, path, t, t0, t1):
+        """What the proxy reader hands on for one minute: the row time is the start of the minute, aof_t0 and aof_t1 the request times."""
+        return dict(W(src, "https://%s%s" % (dest, path), ua=TRUNC, t=T0 + t, dest=dest, method="POST"), count=5, aof_t0=T0 + t0, aof_t1=T0 + t1)
+    assert T0 % 60 == 0 and T0 % 3600 + 360 < 3600
+    pxb = [minute_row("10.0.0.26", "203.0.113.205", "/check_in", 0, 59, 59), minute_row("10.0.0.26", "203.0.113.205", "/tasks", 300, 300, 300),
+           minute_row("10.0.0.27", "203.0.113.206", "/check_in", 0, 40, 40), minute_row("10.0.0.27", "203.0.113.206", "/result", 300, 350, 350)]
+    out = run(body("30"), pxb)
+    check("search 30 measures five minutes between request times: 241 seconds in rows five minutes apart is not a finding, 310 seconds is",
+          [(r["src"], r["requests"], r["last_seen"] - r["first_seen"]) for r in out] == [("10.0.0.27", 10.0, 310.0)],
+          str([(r.get("src"), r.get("requests"), r.get("first_seen"), r.get("last_seen")) for r in out]))
 
     # search 31: frameworks running inside
     eg = [W("10.0.0.31", "https://api.github.com/x", ua="StrikeAgent_AtkBrain-Flash", dest="api.github.com"),
@@ -429,7 +448,7 @@ def detections():
     long = run(body("11"), [W("203.0.113.9", "/s?q={{7919*6841}}" + "A" * 900, ua="B" * 900)])
     check("stored samples are cut to 200 and 160 characters", len(long) == 1 and len(long[0]["sample_url"]) == 200 and len(long[0]["sample_client"]) == 160)
 
-    fixtures = dict(rows20=rows20, rows21=rows21, dns=dns, px=px, eg=eg, ep=ep)
+    fixtures = dict(rows20=rows20, rows20b=rows20b, rows21=rows21, dns=dns, px=px, pxb=pxb, eg=eg, ep=ep)
 
     # search 51: the text handed to the model holds rule ids and counts only
     segs = segments("51")
@@ -453,8 +472,9 @@ def detections():
 
 
 # ------------------------------------------------------------------------------------------------ manual hunts
-def tstats(rows, by, span=None, count="requests"):
-    """What `tstats count min(_time) max(_time) ... by <fields> [_time span=N]` hands to the rest of a hunt."""
+def tstats(rows, by, span=None, count="requests", times=False):
+    """What `tstats count min(_time) max(_time) ... by <fields> [_time span=N]` hands to the rest of a hunt.
+    With times=True and a span, each row also carries aof_t0 and aof_t1, the first and last request time inside it."""
     groups = {}
     for r in rows:
         key = tuple(sstr(r.get(b)) for b in by) + ((float(r["_time"]) - float(r["_time"]) % span,) if span else ())
@@ -467,6 +487,8 @@ def tstats(rows, by, span=None, count="requests"):
         row[count] = g["n"]
         if span:
             row["_time"] = key[-1]
+            if times:
+                row.update(aof_t0=min(g["t"]), aof_t1=max(g["t"]))
         else:
             row.update(first_seen=min(g["t"]), last_seen=max(g["t"]))
         out.append(row)
@@ -511,12 +533,17 @@ def manual_hunts(fix):
     check("hunt A3 finds the cut-off and two-number browser strings only (%d)" % len(want), sorted((r["src"], r["rule"]) for r in out) == want)
     out = splx.run(tail("B1"), tstats(fix["rows20"], ["src", "dest", "url"], span=900), {})
     check("hunt B1 flags the source that probes six classes", [(r["src"], r["classes"], r["probing_requests"]) for r in out] == [("203.0.113.50", 6.0, 24.0)], str(out)[:200])
+    out = splx.run(tail("B1"), tstats(fix["rows20b"], ["src", "dest", "url"], span=900), {})
+    check("hunt B1 counts a request that matches four classes once", [(r["src"], r["classes"], r["probing_requests"]) for r in out] == [("203.0.113.55", 4.0, 12.0)], str(out)[:200])
     out = splx.run(tail("B2"), tstats(fix["rows21"], ["src", "dest", "http_user_agent", "url", "status"], span=300), {})
     check("hunt B2 flags the scan spread over eight sources", [(r["http_user_agent"], r["sources"], r["requests"]) for r in out] == [("Fuzz Faster U Fool v2.1.0", 8.0, 160.0)], str(out)[:200])
     out = splx.run(tail("C1"), tstats(fix["dns"], ["src", "query"], count="queries"), {})
     check("hunt C1 counts the three callback names", [(r["src"], r["queries"]) for r in out] == [("10.0.0.5", 3.0)], str(out)[:200])
-    out = splx.run(tail("D1"), tstats(fix["px"], ["src", "dest", "http_user_agent", "url"], span=60), {})
+    out = splx.run(tail("D1"), tstats(fix["px"], ["src", "dest", "http_user_agent", "url"], span=60, times=True), {})
     check("hunt D1 flags the default-profile implant only", [r["src"] for r in out] == ["10.0.0.21"], str(out)[:200])
+    assert "min(_time) AS aof_t0 max(_time) AS aof_t1" in hunts["D1"]["query"] and "_time span=1m" in hunts["D1"]["query"]
+    out = splx.run(tail("D1"), [dict(r, requests=r["count"]) for r in fix["pxb"]], {})
+    check("hunt D1 measures five minutes between request times, not between one-minute rows", [r["src"] for r in out] == ["10.0.0.27"], str(out)[:200])
     out = splx.run(tail("D2"), tstats(fix["eg"], ["src", "dest", "http_user_agent"]), {})
     check("hunt D2 flags the three internal hosts", sorted(r["src"] for r in out) == ["10.0.0.31", "10.0.0.32", "10.0.0.34"], str(out)[:200])
     procs = [dict(_time=r["_time"], dest=r["host"], user="www-data", process=r["host_text"]) for r in fix["ep"]]
@@ -561,6 +588,7 @@ def mutations():
             ("aof_oob_match", '"[.](oast', '"(oast'), ("aof_oob_match", ")[.]+ \"", ")[.]\""), ("aof_oob_match", "lower(coalesce(query", "(coalesce(query"),
             ("aof_oob_match", "oast[.]online|", ""),
             ("aof_beacon_rule", " AND span>=300", ""), ("aof_beacon_rule", " AND beacon_requests=requests", ""),
+            ("aof_beacon_rule", "min(aof_t0) as first_seen", "min(_time) as first_seen"), ("aof_beacon_rule", "max(aof_t1) as last_seen", "max(_time) as last_seen"),
             ("aof_beacon_rule", ' OR match(aof_path,"^/file/")', ""), ("aof_beacon_rule", "beacon_requests>=10", "beacon_requests>=100"),
             ("aof_beacon_rule", 'applewebkit/537.36" AND', 'applewebkit/537.36 (khtml" AND'),
             ("aof_match_host", "[.]cs_(sock|in|out|pipe)_", "[.]cs"), ("aof_match_host", "cs_stage_[0-9]+", "stage_[0-9]+"),
@@ -635,7 +663,30 @@ def sources():
     return seen, cited
 
 
+def labels():
+    """The indicator table says how each value is to be read. A reader who takes that label at its word must get the right result."""
+    problems = []
+    for r in TABLES["aof_indicators.csv"]:
+        kind, value, where = r["match"], r["value"], "%s %s %r" % (r["framework"], r["type"], r["value"][:40])
+        if (kind == "description") != (r["type"] == "behaviour"):
+            problems.append("%s: only a behaviour is a description" % where)
+        if kind == "range" and not (r["type"] == "port" and re.match(r"^\d+-\d+$", value) and int(value.split("-")[0]) < int(value.split("-")[1])):
+            problems.append("%s: not a range of ports" % where)
+        if r["type"] == "port" and kind != "range" and not (kind == "exact" and value.isdigit()):
+            problems.append("%s: a port is one number or a range" % where)
+        if kind == "regex":
+            try:
+                re.compile(value)
+            except re.error as e:
+                problems.append("%s: does not compile (%s)" % (where, e))
+            if not re.search(r"[\\\[\](){}|?*+^$]", value):
+                problems.append("%s: labelled regex but written as plain text" % where)
+    kinds = sorted({r["match"] for r in TABLES["aof_indicators.csv"]})
+    check("indicator table: every match label fits its value (%s)" % ", ".join(kinds), not problems, "; ".join(problems[:4]))
+
+
 not_offline = lint()
+labels()
 n_seen, n_cited = sources()
 _lic = open(os.path.join(ROOT, "LICENSE"), encoding="utf-8").read()
 _app_lic = os.path.join(APP, "LICENSE.md")

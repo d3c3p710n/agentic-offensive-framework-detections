@@ -28,7 +28,7 @@ Confidence: **high** = written into the code, **medium** = a default that a sett
 
 | Type | Value | Match | Seen by | Where to look | Confidence | Shared | What it is | Source |
 |---|---|---|---|---|---|---|---|---|
-| behaviour | `Meterpreter sessions can be fronted by a content-delivery network` | contains | the attacked party | egress proxy logs | low | no | documented option; hides the handler's address | [docs/en/guide/handler_and_payload.md:37](https://github.com/FunnyWolf/Viper/blob/78ffab8729aeb227ab7056ad06140c070ebe2e79/docs/en/guide/handler_and_payload.md#L37) |
+| behaviour | `Meterpreter sessions can be fronted by a content-delivery network` | description | the attacked party | egress proxy logs | low | no | documented option; hides the handler's address | [docs/en/guide/handler_and_payload.md:37](https://github.com/FunnyWolf/Viper/blob/78ffab8729aeb227ab7056ad06140c070ebe2e79/docs/en/guide/handler_and_payload.md#L37) |
 
 ## Tools it drives and their defaults
 

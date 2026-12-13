@@ -113,7 +113,7 @@ hunt("B1", "several-vulnerability-classes", "One source probes several vulnerabi
      "| tstats summariesonly=true count AS requests\n    FROM datamodel=Web.Web\n    BY Web.src Web.dest Web.url _time span=15m\n| rename Web.* AS *",
      ["eval aof_n=requests, aof_txt=" + TXT_EXPR] + CLASSES + [
          "where aof_payload>0",
-         "stats " + " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in gen.CLASSES) + " sum(aof_payload) as probing_requests max(url) as sample_url by src dest _time",
+         "stats " + " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in gen.CLASSES) + " sum(aof_n) as probing_requests max(url) as sample_url by src dest _time",
          "eval classes=" + "+".join("if(c_%s>0,1,0)" % n for n, _ in gen.CLASSES),
          "where classes>=4 AND probing_requests>=12",
          "table _time dest src classes probing_requests sample_url"],
@@ -156,11 +156,11 @@ hunt("C1", "callback-name-resolved", "A server resolves an out-of-band callback 
 
 hunt("D1", "implant-default-profile", "An implant with the default profile talks through your proxy", "Splunk CIM · Web (proxy)", "Inside your network",
      "Within one clock hour an internal host sends ten or more requests to one destination, only on the paths "
-     "/check_in, /tasks, /result, /upload or /file/, with a browser string that stops after the WebKit token, over "
-     "five minutes or longer.",
+     "/check_in, /tasks, /result, /upload or /file/, with a browser string that stops after the WebKit token, and at "
+     "least five minutes pass between its first and its last request.",
      "Egress proxy logs in the Proxy dataset of the accelerated Web model with the full URL or path, the User-Agent, "
      "the internal client and the destination. TLS inspection is needed to see paths of HTTPS traffic.",
-     "| tstats summariesonly=true count AS requests\n    FROM datamodel=Web.Web\n    WHERE nodename=Web.Proxy\n    BY Web.src Web.dest Web.http_user_agent Web.url _time span=1m\n| rename Web.* AS *",
+     "| tstats summariesonly=true count AS requests min(_time) AS aof_t0 max(_time) AS aof_t1\n    FROM datamodel=Web.Web\n    WHERE nodename=Web.Proxy\n    BY Web.src Web.dest Web.http_user_agent Web.url _time span=1m\n| rename Web.* AS *",
      ["eval aof_n=requests, aof_ua=lower(http_user_agent), aof_path=" + PATH_EXPR + ", aof_w=_time-(_time%3600)"] + BEACON + [
          "where aof_beacon=1", CTIME, "table src dest requests paths first_seen last_seen"],
      "Isolate the internal host and identify the process that makes the requests. The destination is the operator's "
