@@ -10,7 +10,7 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 - **ARTEX** has its own field guide and machine-learning app: [`artex/`](artex/).
 
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
-> instance. The matching logic was executed offline on test rows (61 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
+> instance. The matching logic was executed offline on test rows (62 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
 
 ## The frameworks
@@ -39,7 +39,7 @@ ARTEX is covered separately: [`artex/README.md`](artex/README.md).
 
 ## Using it
 
-**Splunk.** Install `splunk/releases/aof_detections-0.1.0.tar.gz` (SHA-256 `6d74457a743b3452554bcd7299db40979883d8985fc57e42dd207ae084c9e6e6`, 33,699 bytes) and follow the
+**Splunk.** Install `splunk/releases/aof_detections-0.1.0.tar.gz` (SHA-256 `50bc774afc399450f1b9a76a26e1484a67c78e0a4c78e936290cd0f095ca8fa9`, 34,478 bytes) and follow the
 [app README](splunk/aof_detections/README.md): self-tests first, then the data check, then the detections, then one alert.
 For a one-off look, paste a search from [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf); those write nothing.
 
@@ -63,11 +63,10 @@ every cited line from that commit and fails when the expected text is not there 
 The Splunk app is generated from the records ([`tools/`](tools/)), so a rule cannot exist without a checked reference.
 Details: [docs/METHOD.md](docs/METHOD.md). Coverage per framework: [docs/COVERAGE.md](docs/COVERAGE.md).
 
-The same content is presented at https://threatdossier.com/agentic-frameworks/.
-
 ## Licence
 
-No licence has been chosen for this repository yet. The frameworks keep their own licences; the short strings quoted from
-their code (client strings, constants, default options) are quoted to identify them.
+[MIT](LICENSE). It covers what this repository adds: the records, the generator, the tests, the Splunk app and the
+documents. The frameworks keep their own licences; the short strings quoted from their code (client strings, constants,
+default options) are quoted to identify them.
 
 Built with Mythos 5.2.

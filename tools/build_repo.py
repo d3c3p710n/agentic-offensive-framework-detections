@@ -16,6 +16,9 @@ from common import (APP, B, FW, HUNTS, INFO, KIND_LABEL, KIND_SEARCH, LOGSRC, N,
 OUT = ROOT
 REL = json.load(open(os.path.join(B, "release.json")))
 SITE = "https://threatdossier.com"
+# The README links to the reader's page only once that page is live; until then the link would lead nowhere.
+SITE_LIVE = False
+SITE_NOTE = "The same content is presented at %s%s.\n\n" % (SITE, SITE_PATH) if SITE_LIVE else ""
 OWN = [f for f in FW if any(r["generic"] == "0" for r in rules_for(f["name"]))]
 SHARED_ONLY = [f for f in FW if rules_for(f["name"]) and f not in OWN]
 NONE = [f for f in FW if not rules_for(f["name"])]
@@ -154,12 +157,11 @@ every cited line from that commit and fails when the expected text is not there 
 The Splunk app is generated from the records ([`tools/`](tools/)), so a rule cannot exist without a checked reference.
 Details: [docs/METHOD.md](docs/METHOD.md). Coverage per framework: [docs/COVERAGE.md](docs/COVERAGE.md).
 
-The same content is presented at {SITE}{SITE_PATH}.
+{SITE_NOTE}## Licence
 
-## Licence
-
-No licence has been chosen for this repository yet. The frameworks keep their own licences; the short strings quoted from
-their code (client strings, constants, default options) are quoted to identify them.
+[MIT](LICENSE). It covers what this repository adds: the records, the generator, the tests, the Splunk app and the
+documents. The frameworks keep their own licences; the short strings quoted from their code (client strings, constants,
+default options) are quoted to identify them.
 
 Built with Mythos 5.2.
 """

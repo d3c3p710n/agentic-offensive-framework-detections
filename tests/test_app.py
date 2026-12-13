@@ -629,6 +629,11 @@ def sources():
 
 not_offline = lint()
 n_seen, n_cited = sources()
+_lic = open(os.path.join(ROOT, "LICENSE"), encoding="utf-8").read()
+_app_lic = os.path.join(APP, "LICENSE.md")
+check("the app carries the repository's licence text unchanged (MIT)",
+      _lic.startswith("MIT License\n\nCopyright (c) ") and "Permission is hereby granted, free of charge" in _lic
+      and os.path.exists(_app_lic) and open(_app_lic, encoding="utf-8").read() == _lic)
 selftests()
 coverage()
 fixtures = detections()

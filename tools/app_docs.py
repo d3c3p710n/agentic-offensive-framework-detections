@@ -229,6 +229,11 @@ The offline model executes `eval`, `where`, `stats`, `eventstats`, `sort`, `dedu
 
 The searches and macros are listed in `docs/SEARCH_REFERENCE.md`. All indicators, including those that no search uses, are
 in `lookups/aof_indicators.csv`.
+
+## 10. Licence
+
+MIT. The text is in `LICENSE.md` in this app. It covers the app and its data files. The frameworks the rules describe are
+separate projects with their own licences; the short strings quoted from their code are quoted to identify them.
 """
 
 

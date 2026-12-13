@@ -9,7 +9,7 @@ commit, and every rule names the file and line it comes from (`lookups/aof_rules
 > **Read this first.** None of the frameworks was run, and the SPL in this app has **not been executed inside a Splunk
 > instance**: none was available where it was built. The row-level logic of every report except the two AI Toolkit model reports
 > (41 and 42, which need `fit` and `apply`) was executed offline with a small
-> model of SPL (61 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
+> model of SPL (62 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
 > runs six self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
 > an attack: an approved penetration test with the same tool produces the same findings.
 
@@ -172,7 +172,7 @@ give the roles read access to the summary index. Check the effective permissions
 | Check | Result |
 |---|---|
 | Source references of all 92 indicators, 55 tool defaults and 16 exposure facts re-read from the pinned commits | 0 mismatches |
-| Offline checks (`tests/test_app.py` in the source repository) | 61 of 61 pass |
+| Offline checks (`tests/test_app.py` in the source repository) | 62 of 62 pass |
 | Deliberate faults planted in the macros, caught by the shipped self-tests | 66 of 66 |
 | Executed in Splunk | no |
 | AppInspect | not run |
@@ -239,3 +239,8 @@ The offline model executes `eval`, `where`, `stats`, `eventstats`, `sort`, `dedu
 
 The searches and macros are listed in `docs/SEARCH_REFERENCE.md`. All indicators, including those that no search uses, are
 in `lookups/aof_indicators.csv`.
+
+## 10. Licence
+
+MIT. The text is in `LICENSE.md` in this app. It covers the app and its data files. The frameworks the rules describe are
+separate projects with their own licences; the short strings quoted from their code are quoted to identify them.
