@@ -76,7 +76,8 @@ hunt("A1", "hard-coded-client-string", "A client string that a framework hard-co
 
 hunt("A2", "fixed-probe-constant", "A request carries a fixed probe constant", "Splunk CIM · Web", "Victim side",
      "A URL holds a constant that a framework's built-in probes always send: a fixed multiplication for template "
-     "injection, a marker word, a reserved test host name, a control path, or an invented HTTP method.",
+     "injection, a marker word, a reserved test host name or an invented HTTP method. One more constant, the control "
+     "value of a URL-override probe, shows up as a path only behind a front end that applies such a header.",
      "Accelerated Web model with the full URL including the query string, the HTTP method, the client address and the "
      "receiving application. Probes sent in a request body or a header are not visible here.",
      WEB + "\n    BY Web.src Web.dest Web.http_method Web.url\n| rename Web.* AS *",

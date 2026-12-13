@@ -17,6 +17,8 @@ expected = list(csv.DictReader(open(os.path.join(APP, "lookups", "aof_selftest_e
 ROWS = {"90": INFO["selftest"]["web"], "91": sum(1 for r in expected if r["tier"]), "92": INFO["selftest"]["classes"],
         "93": INFO["selftest"]["dns"], "94": sum(1 for r in expected if r["beacon"] != ""), "95": INFO["selftest"]["host"]}
 NOT_OFFLINE = sorted({c for cmds in VAL["not_executed_offline"].values() for c in cmds})
+assert VAL["reports_without_offline_run"] == ["41", "42"], VAL["reports_without_offline_run"]
+NO_RUN = " and ".join(VAL["reports_without_offline_run"])
 OWN = [f["name"] for f in FW if any(r["generic"] == "0" for r in rules_for(f["name"]))]
 SHARED_ONLY = [f["name"] for f in FW if rules_for(f["name"]) and f["name"] not in OWN]
 NONE = [f["name"] for f in FW if not rules_for(f["name"])]
@@ -43,7 +45,9 @@ def rule_table():
 
 
 SETTINGS = [("aof_summary_index", "Where findings and KPIs are stored."),
-            ("aof_allowlist_srcs", "Your own scanners, monitors and test machines. Dropped from every search."),
+            ("aof_allowlist_srcs", "Your own scanners, monitors and test machines. Dropped by the reports that read web and proxy requests "
+                                   "(10 to 21, 30, 31 and 40), so their requests produce no findings there. Reports 22, 23 and 32 start from your "
+                                   "own servers and hosts and do not apply it."),
             ("aof_server_hosts", "Which hosts count as your servers in DNS and firewall rows. **Set this before using searches 22 and 23.**"),
             ("aof_web_rows", "Where inbound web requests come from: the CIM Web data model, or `aof_web_rows_raw` for raw logs."),
             ("aof_web_tstats_filter", "Extra filter on the inbound web rows."),
@@ -67,7 +71,8 @@ Splunk content that looks for **LLM-driven offensive frameworks used against you
 commit, and every rule names the file and line it comes from (`lookups/aof_rules.csv`, column `source_refs`).
 
 > **Read this first.** None of the frameworks was run, and the SPL in this app has **not been executed inside a Splunk
-> instance**: none was available where it was built. The row-level logic of every search was executed offline with a small
+> instance**: none was available where it was built. The row-level logic of every report except the two AI Toolkit model reports
+> ({NO_RUN}, which need `fit` and `apply`) was executed offline with a small
 > model of SPL ({N['checks']} checks, {N['mutations']} deliberate faults all caught), which is not the same thing. Step 2 below
 > runs six self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
 > an attack: an approved penetration test with the same tool produces the same findings.
@@ -140,7 +145,7 @@ Web data model ──► 40 site KPIs ──► 41 train (DensityFunction by hou
 | Kind | Rules | What it is | Weight |
 |---|---|---|---|
 | client string in the code | {kinds.get('named_client', 0) + kinds.get('named_client_egress', 0)} | A User-Agent that a framework hard-codes. | strong when it holds a product name |
-| fixed probe constant | {kinds.get('probe_constant', 0)} | A constant from a framework's built-in probes: a multiplication, a marker word, a test host name, a control path, an invented HTTP method. | strong |
+| fixed probe constant | {kinds.get('probe_constant', 0)} | A constant from a framework's built-in probes: a multiplication, a marker word, a test host name, a control value, an invented HTTP method. | strong |
 | machine-written client string or header | {kinds.get('artifact', 0)} | A browser string that stops after the WebKit token, a two-number Chrome version, a bare `Mozilla/5.0`, a fixed browser string, a non-browser `Accept` value. | weak, shared with other software |
 | behaviour | 2 | Several vulnerability classes from one source in 15 minutes; one wordlist scan spread over many sources. | weak alone |
 | callback | 2 | A server resolves a public callback name; a server connects back to an address that probed it on a default listener port. | strong |

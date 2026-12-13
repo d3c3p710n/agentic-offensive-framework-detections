@@ -423,7 +423,7 @@ ss("10", "Detect - Client string hard-coded by a framework", web_detect("aof_mat
    "medium for the others. Writes findings.", kind="tiled", **every15(10, 10))
 ss("11", "Detect - Fixed probe constants in requests", web_detect("aof_match_constants", "aof_const"),
    "A request that carries a constant from a framework's built-in probes: a fixed multiplication, marker word, test host name, "
-   "control path or invented HTTP method. Needs the query string in the url field. Writes findings.", kind="tiled", **every15(11, 11))
+   "control value or invented HTTP method. Needs the query string in the url field. Writes findings.", kind="tiled", **every15(11, 11))
 ss("12", "Detect - Machine-written client strings and non-browser Accept values",
    web_detect("aof_match_artifacts", "aof_art", extra_where=ART_CONTEXT),
    "Weaker, shared signals: a browser string that stops after the WebKit token, a two-number Chrome version, a browser string "
@@ -818,15 +818,21 @@ def selftest_host():
 assert TRUNC_UA_ORIG.lower() == TRUNC_UA
 
 # ---------------------------------------------------------------------------------------------- output
+def _lines(*sources):
+    """Source lines of the verified indicators a behaviour or callback rule rests on, in the format of the other rules."""
+    return "; ".join(ref_of(s[0], find_ind(*s)) for s in sources)
+
+
 BEHAVIOUR_RULES = [
     ("family.behaviour.class_spread", "behaviour", "medium", "web", "four or more vulnerability classes probed from one source within 15 minutes",
-     "KeygraphHQ/shannon: five vulnerability agents and five exploitation agents in parallel; Armur-Ai/Pentest-Swarm-AI: one probe set per class"),
+     _lines(("shannon", "five exploitation agents", "behaviour"), ("pentest-swarm-ai", "191*193", "payload"),
+            ("pentest-swarm-ai", "pentestswarm.invalid", "payload"), ("pentest-swarm-ai", "X-Pentestswarm-CRLF", "header"))),
     ("family.behaviour.spread_scan", "behaviour", "medium", "web", "one scan spread over five or more sources",
-     "Yean-Sec/StrikeAgent_AtkBrain-Flash: proxychains4 round-robin over public proxy lists in live-target mode"),
+     _lines(("strikeagent", "each connection leaves from the next", "behaviour"), ("strikeagent", "eight proxies are picked", "behaviour"))),
     ("family.behaviour.callback", "callback", "high", "network", "server connects back to an address that probed it, on a default reverse-connection port",
-     "vxcontrol/pentagi: ports from 28000; samugit83/redamon: 4444; s0ld13rr/pentestcode: chisel on 8000"),
+     _lines(("pentagi", "28000-29999", "port"), ("redamon", "4444", "port"), ("pentestcode", "8000", "port"))),
     ("family.behaviour.oob_dns", "callback", "medium", "dns", "server resolves a name under a public out-of-band callback pool",
-     "Armur-Ai/Pentest-Swarm-AI: default interactsh pool oast.fun; other frameworks install interactsh-client or run nuclei with it"),
+     _lines(("pentest-swarm-ai", "oast.fun", "domain"))),
 ]
 
 

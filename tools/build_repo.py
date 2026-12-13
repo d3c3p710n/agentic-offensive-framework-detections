@@ -254,6 +254,8 @@ def validation():
 | Generated app | lint: no dollar signs or backslashes in SPL, every macro defined and used, every lookup shipped, schedules tile without gap or overlap | pass |
 | Self-test reports 90 to 95 | run with the offline SPL model on the shipped test rows | 6 of 6 `PASS` |
 | Detection searches | row-level logic run on positive rows and look-alikes (documentation addresses only) | pass |
+| Reports with no offline run | {" and ".join(VAL["reports_without_offline_run"])}: they rest on `fit` and `apply`, which the model cannot run | open until run in Splunk |
+| Rule sources | every rule cites file-and-line references of recorded indicators; for client-string and `Accept` rules the cited string must satisfy the rule's own condition | {VAL["rule_source_lines"]} lines cited, {VAL["rule_source_lines_matched"]} strings matched |
 | Manual hunts | same rows as the app searches | {N['hunts']} of {N['hunts']} agree |
 | Deliberate faults | {N['mutations']} single changes planted in the macros; the shipped self-tests must fail | {N['mutations']} of {N['mutations']} caught |
 | All of the above | `python3 tests/test_app.py` | {N['checks']} checks, {VAL['failed']} failed |

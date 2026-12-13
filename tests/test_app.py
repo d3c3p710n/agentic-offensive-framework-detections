@@ -64,9 +64,13 @@ SELFTESTS = ("90", "91", "92", "93", "94", "95")
 RULES = TABLES["aof_rules.csv"]
 
 
+EXECUTED = set()      # report numbers whose search text was handed to the offline model by some check
+
+
 def find(num):
     hits = [k for k in SEARCHES if k.startswith("AOF - %s - " % num)]
     assert len(hits) == 1, (num, hits)
+    EXECUTED.add(num)
     return SEARCHES[hits[0]]["search"]
 
 
@@ -580,16 +584,17 @@ def rule_sources(rules=None):
         assert parts and len(parts) % 2 == 0, "macro %s is not one case() of condition and rule pairs" % macro
         for cond, rid in zip(parts[0::2], parts[1::2]):
             conds[rid.strip().strip('"')] = cond.strip()
-    problems, seen = [], 0
+    problems, seen, cited = [], 0, 0
     for rule in (RULES if rules is None else rules):
         cond = conds.get(rule["aof_rule"])
-        if cond is None:
-            continue
         for ref in (rule["source_refs"] or "").split("; "):
             m = re.match(r"^(\S+)@([0-9a-f]{10}) (\S+:\d+)$", ref)
             cands = inds.get(m.groups(), []) if m else []
+            cited += 1
             if not cands:
                 problems.append("%s: %r is not the source line of any indicator" % (rule["aof_rule"], ref))
+                continue
+            if cond is None:
                 continue
             rows = []
             for c in cands:
@@ -601,11 +606,13 @@ def rule_sources(rules=None):
             seen += 1
             if not any(r["ok"] == 1 for r in splx.run("eval ok=if(%s,1,0)" % cond, rows, {})):
                 problems.append("%s: its condition rejects the string at %s (%s)" % (rule["aof_rule"], ref, "; ".join(c["value"][:50] for c in cands)))
-    return problems, seen
+    return problems, seen, cited
 
 
 def sources():
-    problems, seen = rule_sources()
+    problems, seen, cited = rule_sources()
+    check("rule sources: all %d rules cite file-and-line references, and each of the %d cited lines is the line of a recorded indicator" % (len(RULES), cited),
+          not [p for p in problems if "is not the source line" in p] and cited >= len(RULES), "; ".join(problems[:4]))
     check("rule sources: each of the %d source lines cited by a client-string or Accept rule belongs to a string that rule accepts" % seen,
           not problems and seen > 0, "; ".join(problems[:4]))
     # the same check must notice a rule that cites the line of a longer string which merely contains its own
@@ -614,24 +621,30 @@ def sources():
     for r in wrong:
         if r["aof_rule"] == "family.ua.bare_mozilla":
             r["source_refs"] = "%s@%s %s" % (donor["upstream"], donor["commit"][:10], donor["source"])
-    planted, _ = rule_sources(wrong)
+    planted, _, _ = rule_sources(wrong)
     check("rule sources: a rule that cites the line of a different, longer string is reported", len(planted) == 1 and "family.ua.bare_mozilla" in planted[0],
           str(planted)[:200])
+    return seen, cited
 
 
 not_offline = lint()
-sources()
+n_seen, n_cited = sources()
 selftests()
 coverage()
 fixtures = detections()
 n_hunts = manual_hunts(fixtures)
 n_mut, n_surv = mutations()
+ALL_REPORTS = {re.match(r"^AOF - (\d+) - ", k).group(1) for k in SEARCHES}
+NO_OFFLINE_RUN = sorted(ALL_REPORTS - EXECUTED)
+check("every report except the two AI Toolkit model reports had row-level logic run offline (not run: %s)" % ", ".join(NO_OFFLINE_RUN),
+      NO_OFFLINE_RUN == ["41", "42"], str(NO_OFFLINE_RUN))
 bad = [r for r in results if not r[1]]
 for name, ok, detail in results:
     print(("PASS  " if ok else "FAIL  ") + name + ("" if ok else "\n        " + detail))
 print("\n%d checks, %d failed" % (len(results), len(bad)))
 json.dump({"checks": [{"name": n, "ok": o} for n, o, _ in results], "failed": len(bad), "mutations": n_mut, "mutations_survived": n_surv,
            "not_executed_offline": not_offline, "manual_hunts": n_hunts, "searches": len(SEARCHES), "macros": len(MACROS), "rules": len(RULES),
-           "selftest_web_rows": len(TABLES["aof_selftest_web.csv"]), "selftest_hit_rows": len(TABLES["aof_selftest_hits.csv"])},
+           "selftest_web_rows": len(TABLES["aof_selftest_web.csv"]), "selftest_hit_rows": len(TABLES["aof_selftest_hits.csv"]),
+           "rule_source_lines": n_cited, "rule_source_lines_matched": n_seen, "reports_without_offline_run": NO_OFFLINE_RUN},
           open(os.path.join(ROOT, "build", "validation.json"), "w"), indent=1)
 sys.exit(1 if bad else 0)

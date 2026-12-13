@@ -6,9 +6,11 @@
 | Generated app | lint: no dollar signs or backslashes in SPL, every macro defined and used, every lookup shipped, schedules tile without gap or overlap | pass |
 | Self-test reports 90 to 95 | run with the offline SPL model on the shipped test rows | 6 of 6 `PASS` |
 | Detection searches | row-level logic run on positive rows and look-alikes (documentation addresses only) | pass |
+| Reports with no offline run | 41 and 42: they rest on `fit` and `apply`, which the model cannot run | open until run in Splunk |
+| Rule sources | every rule cites file-and-line references of recorded indicators; for client-string and `Accept` rules the cited string must satisfy the rule's own condition | 71 lines cited, 42 strings matched |
 | Manual hunts | same rows as the app searches | 9 of 9 agree |
 | Deliberate faults | 66 single changes planted in the macros; the shipped self-tests must fail | 66 of 66 caught |
-| All of the above | `python3 tests/test_app.py` | 59 checks, 0 failed |
+| All of the above | `python3 tests/test_app.py` | 61 checks, 0 failed |
 | Splunk | not executed in any Splunk instance | open |
 | Splunk AppInspect | not run | open |
 | Real traffic of any framework | none captured, none generated | open |

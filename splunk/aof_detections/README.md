@@ -7,8 +7,9 @@ Splunk content that looks for **LLM-driven offensive frameworks used against you
 commit, and every rule names the file and line it comes from (`lookups/aof_rules.csv`, column `source_refs`).
 
 > **Read this first.** None of the frameworks was run, and the SPL in this app has **not been executed inside a Splunk
-> instance**: none was available where it was built. The row-level logic of every search was executed offline with a small
-> model of SPL (59 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
+> instance**: none was available where it was built. The row-level logic of every report except the two AI Toolkit model reports
+> (41 and 42, which need `fit` and `apply`) was executed offline with a small
+> model of SPL (61 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
 > runs six self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
 > an attack: an approved penetration test with the same tool produces the same findings.
 
@@ -93,7 +94,7 @@ Web data model ──► 40 site KPIs ──► 41 train (DensityFunction by hou
 | Kind | Rules | What it is | Weight |
 |---|---|---|---|
 | client string in the code | 27 | A User-Agent that a framework hard-codes. | strong when it holds a product name |
-| fixed probe constant | 12 | A constant from a framework's built-in probes: a multiplication, a marker word, a test host name, a control path, an invented HTTP method. | strong |
+| fixed probe constant | 12 | A constant from a framework's built-in probes: a multiplication, a marker word, a test host name, a control value, an invented HTTP method. | strong |
 | machine-written client string or header | 5 | A browser string that stops after the WebKit token, a two-number Chrome version, a bare `Mozilla/5.0`, a fixed browser string, a non-browser `Accept` value. | weak, shared with other software |
 | behaviour | 2 | Several vulnerability classes from one source in 15 minutes; one wordlist scan spread over many sources. | weak alone |
 | callback | 2 | A server resolves a public callback name; a server connects back to an address that probed it on a default listener port. | strong |
@@ -122,7 +123,7 @@ Change a setting by copying its stanza from `default/macros.conf` to `local/macr
 | Macro | Default | Meaning |
 |---|---|---|
 | `aof_summary_index` | `index=aof_summary` | Where findings and KPIs are stored. |
-| `aof_allowlist_srcs` | `"192.0.2.250"` | Your own scanners, monitors and test machines. Dropped from every search. |
+| `aof_allowlist_srcs` | `"192.0.2.250"` | Your own scanners, monitors and test machines. Dropped by the reports that read web and proxy requests (10 to 21, 30, 31 and 40), so their requests produce no findings there. Reports 22, 23 and 32 start from your own servers and hosts and do not apply it. |
 | `aof_server_hosts` | `true()` | Which hosts count as your servers in DNS and firewall rows. **Set this before using searches 22 and 23.** |
 | `aof_web_rows` | ``aof_web_rows_cim`` | Where inbound web requests come from: the CIM Web data model, or `aof_web_rows_raw` for raw logs. |
 | `aof_web_tstats_filter` | `Web.src=*` | Extra filter on the inbound web rows. |
@@ -171,7 +172,7 @@ give the roles read access to the summary index. Check the effective permissions
 | Check | Result |
 |---|---|
 | Source references of all 92 indicators, 55 tool defaults and 16 exposure facts re-read from the pinned commits | 0 mismatches |
-| Offline checks (`tests/test_app.py` in the source repository) | 59 of 59 pass |
+| Offline checks (`tests/test_app.py` in the source repository) | 61 of 61 pass |
 | Deliberate faults planted in the macros, caught by the shipped self-tests | 66 of 66 |
 | Executed in Splunk | no |
 | AppInspect | not run |
