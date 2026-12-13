@@ -157,11 +157,12 @@ hunt("C1", "callback-name-resolved", "A server resolves an out-of-band callback 
 hunt("D1", "implant-default-profile", "An implant with the default profile talks through your proxy", "Splunk CIM · Web (proxy)", "Inside your network",
      "Within one clock hour an internal host sends ten or more requests to one destination, only on the paths "
      "/check_in, /tasks, /result, /upload or /file/, with a browser string that stops after the WebKit token, and at "
-     "least five minutes pass between its first and its last request.",
-     "Egress proxy logs in the Proxy dataset of the accelerated Web model with the full URL or path, the User-Agent, "
-     "the internal client and the destination. TLS inspection is needed to see paths of HTTPS traffic.",
-     "| tstats summariesonly=true count AS requests min(_time) AS aof_t0 max(_time) AS aof_t1\n    FROM datamodel=Web.Web\n    WHERE nodename=Web.Proxy\n    BY Web.src Web.dest Web.http_user_agent Web.url _time span=1m\n| rename Web.* AS *",
-     ["eval aof_n=requests, aof_ua=lower(http_user_agent), aof_path=" + PATH_EXPR + ", aof_w=_time-(_time%3600)"] + BEACON + [
+     "least five minutes pass between its first and its last request. The CONNECT lines that an inspecting proxy logs "
+     "for each tunnel are not counted as requests.",
+     "Egress proxy logs in the Proxy dataset of the accelerated Web model with the full URL or path, the method, the "
+     "User-Agent, the internal client and the destination. TLS inspection is needed to see paths of HTTPS traffic.",
+     "| tstats summariesonly=true count AS requests min(_time) AS aof_t0 max(_time) AS aof_t1\n    FROM datamodel=Web.Web\n    WHERE nodename=Web.Proxy\n    BY Web.src Web.dest Web.http_user_agent Web.http_method Web.url _time span=1m\n| rename Web.* AS *",
+     ["eval aof_n=requests, aof_ua=lower(http_user_agent), aof_method=upper(http_method), aof_path=" + PATH_EXPR + ", aof_w=_time-(_time%3600)"] + BEACON + [
          "where aof_beacon=1", CTIME, "table src dest requests paths first_seen last_seen"],
      "Isolate the internal host and identify the process that makes the requests. The destination is the operator's "
      "listener; record it and look for other hosts that contact it.",

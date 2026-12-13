@@ -36,7 +36,7 @@ Number of rules of the Splunk app per framework and kind. An empty cell means th
 |---|---|---|
 | `family.behaviour.class_spread` | four or more vulnerability classes probed from one source within 15 minutes | 20 |
 | `family.behaviour.spread_scan` | one scan spread over five or more sources | 21 |
-| `family.behaviour.callback` | server connects back to an address that probed it, on a default reverse-connection port | 22 |
+| `family.behaviour.callback` | server connects back to an address that probed it, or tries to and is blocked, on a default reverse-connection port | 22 |
 | `family.behaviour.oob_dns` | server resolves a name under a public out-of-band callback pool | 23 |
 
 The per-source behaviour models of the ARTEX ML pack (bursts and pauses, client rotation, tool mix, path variety) do not depend on ARTEX either; the rollup of this app reads their findings.

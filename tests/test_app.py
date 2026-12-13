@@ -257,6 +257,18 @@ def detections():
           [(r["src"], r["aof_rule"], r["requests"]) for r in out] == [("203.0.113.77", "family.ua.bare_mozilla", 40.0)], str(out)[:200])
     quiet = [W("203.0.113.78", "/x%d" % i, ua="Mozilla/5.0", t=T0 + i, status=404 if i < 9 else 200) for i in range(40)]
     check("search 12 stays silent for the same client string with few errors", run(body("12"), quiet) == [])
+    # many client errors on the same few paths are not scanning: a page that polls after its session expired, a monitor on a removed path
+    fixed = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    poll = [W("203.0.113.79", "/api/session/%d" % (i % 3), ua=fixed, t=T0 + 5 * i, status=401) for i in range(90)]
+    poll += [W("203.0.113.80", "/api/v1/ping?_=%d" % (1797000000 + i), ua="Mozilla/5.0", t=T0 + 20 * i, status=404) for i in range(40)]     # a changing query value on one path
+    poll += [W("203.0.113.81", "/api/session/%d" % (i % 4), ua=fixed, t=T0 + 5 * i, status=401) for i in range(90)]
+    check("search 12 stays silent when the errors fall on one, three or four paths only, also when every URL differs in its query", run(body("12"), poll) == [], str(run(body("12"), poll))[:200])
+    assert T0 % 900 + 5 * 59 < 900                                   # the 59 requests below lie in one 15-minute window
+    probe5 = [W("203.0.113.82", "/api/item/%d" % (i % 5), ua=fixed, t=T0 + 5 * i, status=401) for i in range(59)]
+    out = run(body("12"), probe5)
+    check("search 12 reports the fixed browser string once the errors fall on five different paths",
+          [(r["src"], r["aof_rule"], r["requests"]) for r in out] == [("203.0.113.82", "family.ua.fixed_string", 59.0)], str([(r.get("src"), r.get("aof_rule"), r.get("requests")) for r in out]))
+    assert "error_paths>=5" in find("12")
 
     # search 20: several vulnerability classes from one source
     pay = {"sqli": "/item?id=1' or '1'='1", "xss": "/s?q=<script>alert(1)</script>", "traversal": "/dl?f=../../../../etc/passwd",
@@ -316,6 +328,38 @@ def detections():
         check("search 22 reports the server that connected back to its prober, and only that",
               [(r["src"], r["dest"], r["sample_url"], r["aof_kind"]) for r in out] == [("203.0.113.10", "10.0.0.5", "28000", "callback")],
               str(out)[:300])
+        check("search 22 calls a connection that went through a connection", bool(out) and out[0]["aof_desc"].startswith("a server connected out"), str(out)[:200])
+        # attempts that the firewall blocked are findings too, and the finding says that nothing got through
+        net_b = [dict(_time=T0 + 500, src="10.0.0.5", dest="203.0.113.10", dest_port=4444, action="blocked", count=5),
+                 dict(_time=T0 + 500, src="10.0.0.6", dest="198.51.100.200", dest_port=4444, action="blocked", count=5),    # never probed us
+                 dict(_time=T0 + 500, src="10.0.0.5", dest="203.0.113.10", dest_port=22, action="blocked", count=5)]         # not a callback port
+        left = run(pre, net_b)
+        out = run(post, [dict(l, **idx[sstr(l["src"])]) for l in left if sstr(l.get("src")) in idx])
+        check("search 22 reports a blocked callback attempt and says that the firewall stopped it",
+              [(r["src"], r["dest"], r["sample_url"], r["requests"], r["aof_desc"].split(", and ")[-1]) for r in out] ==
+              [("203.0.113.10", "10.0.0.5", "4444", 5.0, "the firewall blocked every attempt")], str(out)[:300])
+        net_m = net_b[:1] + [dict(_time=T0 + 560, src="10.0.0.5", dest="203.0.113.10", dest_port=4444, action="allowed", count=1)]
+        left = run(pre, net_m)
+        out = run(post, [dict(l, **idx[sstr(l["src"])]) for l in left if sstr(l.get("src")) in idx])
+        check("search 22: five blocked attempts and one that went through are one finding of six, described as a connection",
+              [(r["requests"], r["aof_desc"][:22]) for r in out] == [(6.0, "a server connected out")], str(out)[:300])
+        assert "All_Traffic.action=blocked" in MACROS["aof_net_rows"] and "All_Traffic.action " in MACROS["aof_net_rows"]
+        # port 8000 is also an ordinary service port: an address whose only finding is a client-string artefact does not make it a callback
+        weak_hits = [dict(_time=T0 + 100, src="198.51.100.212", aof_rule="family.ua.truncated", aof_kind="artifact"),
+                     dict(_time=T0 + 100, src="198.51.100.213", aof_rule="family.ua.truncated", aof_kind="artifact"),
+                     dict(_time=T0 + 100, src="198.51.100.214", aof_rule="family.ua.truncated", aof_kind="artifact"),
+                     dict(_time=T0 + 100, src="198.51.100.214", aof_rule="family.behaviour.class_spread", aof_kind="behaviour"),
+                     dict(_time=T0 + 100, src="198.51.100.215", aof_rule="pentestcode.marker.pctst", aof_kind="probe_constant")]
+        idx2 = {sstr(r["src"]): r for r in run(sub, weak_hits)}
+        net8 = [dict(_time=T0 + 500, src="10.0.0.5", dest="198.51.100.212", dest_port=8000, action="allowed", count=6),     # partner with a cut-off client string: ordinary
+                dict(_time=T0 + 500, src="10.0.0.5", dest="198.51.100.213", dest_port=4444, action="allowed", count=1),     # same weak finding, reverse-shell port: report
+                dict(_time=T0 + 500, src="10.0.0.5", dest="198.51.100.214", dest_port=8000, action="allowed", count=1),     # artefact and behaviour: report
+                dict(_time=T0 + 500, src="10.0.0.5", dest="198.51.100.215", dest_port=8000, action="blocked", count=6)]     # probe constant: report
+        left = run(pre, net8)
+        out = run(post, [dict(l, **idx2[sstr(l["src"])]) for l in left if sstr(l.get("src")) in idx2])
+        check("search 22 does not take port 8000 for a callback when the address has only a client-string artefact, and does on a reverse-shell port or after a stronger finding",
+              sorted((r["src"], r["sample_url"]) for r in out) == [("198.51.100.213", "4444"), ("198.51.100.214", "8000"), ("198.51.100.215", "8000")], str([(r.get("src"), r.get("sample_url")) for r in out]))
+        assert MACROS["aof_callback_ports_common"] == "dest_port=8000"
 
     # search 23: callback names
     dns = [dict(_time=T0, src="10.0.0.5", query=q, count=1) for q in
@@ -333,6 +377,17 @@ def detections():
     px += [W("10.0.0.25", "https://203.0.113.204/check_in", ua=TRUNC, t=T0 + i, dest="203.0.113.204") for i in range(20)]            # 20 seconds only
     out = run(body("30"), px)
     check("search 30 flags only the default-profile implant", [(r["src"], r["aof_framework"], r["aof_kind"]) for r in out] == [("10.0.0.21", "CyberStrikeAI", "beacon")], str(out)[:300])
+    # a proxy that inspects TLS logs a CONNECT row for each tunnel, with the same client string and no path
+    pxc = []
+    for i in range(120):
+        pxc.append(W("10.0.0.31", "203.0.113.210:443", ua=TRUNC, t=T0 + 5 * i, dest="203.0.113.210", method="CONNECT"))
+        pxc.append(W("10.0.0.31", "https://203.0.113.210/" + ("check_in", "tasks", "result")[i % 3], ua=TRUNC, t=T0 + 5 * i + 0.2, dest="203.0.113.210", method="POST"))
+        pxc.append(W("10.0.0.32", "203.0.113.211:443", ua=TRUNC, t=T0 + 5 * i, dest="203.0.113.211", method="CONNECT"))                      # tunnels only: no path to judge
+        pxc.append(W("10.0.0.33", "203.0.113.212:443", ua=TRUNC, t=T0 + 5 * i, dest="203.0.113.212", method="connect"))                      # method in lower case
+        pxc.append(W("10.0.0.33", "https://203.0.113.212/tasks", ua=TRUNC, t=T0 + 5 * i + 0.2, dest="203.0.113.212", method="get"))
+    out = run(body("30"), pxc)
+    check("search 30 finds the implant behind an inspecting proxy (CONNECT rows are not requests), with 120 requests, and stays silent on tunnels alone",
+          sorted((r["src"], r["requests"]) for r in out) == [("10.0.0.31", 120.0), ("10.0.0.33", 120.0)], str([(r.get("src"), r.get("requests")) for r in out]))
 
     def minute_row(src, dest, path, t, t0, t1):
         """What the proxy reader hands on for one minute: the row time is the start of the minute, aof_t0 and aof_t1 the request times."""
@@ -367,9 +422,11 @@ def detections():
 
     # search 40: the three site numbers
     out = run(body("40"), web_rows() + rows20)
-    n_art = sum(1 for r in web_rows() if r["exp_art"] != "none")
+    n_art = sum(1 for r in web_rows() if r["exp_art"] not in ("none", "family.ua.fixed_string", "family.ua.bare_mozilla"))
+    n_weak = sum(1 for r in web_rows() if r["exp_art"] in ("family.ua.fixed_string", "family.ua.bare_mozilla"))
+    assert n_art and n_weak, "the shipped test requests hold strong and weak artefacts"
     n_const = sum(1 for r in web_rows() if r["exp_const"] != "none")
-    check("search 40 counts artefact requests (%d), constant requests (%d) and multi-class sources (2)" % (n_art, n_const),
+    check("search 40 counts requests with a strong artefact (%d, not the %d with a string that real browsers also send), constant requests (%d) and multi-class sources (2)" % (n_art, n_weak, n_const),
           sum(r["k_artifact"] for r in out) == n_art and sum(r["k_constant"] for r in out) == n_const and sum(r["k_payload_srcs"] for r in out) == 2
           and all(set(r) == {"_time", "k_artifact", "k_constant", "k_payload_srcs"} for r in out),
           str([(r.get("_time"), r.get("k_artifact"), r.get("k_constant"), r.get("k_payload_srcs")) for r in out]))
@@ -448,7 +505,7 @@ def detections():
     long = run(body("11"), [W("203.0.113.9", "/s?q={{7919*6841}}" + "A" * 900, ua="B" * 900)])
     check("stored samples are cut to 200 and 160 characters", len(long) == 1 and len(long[0]["sample_url"]) == 200 and len(long[0]["sample_client"]) == 160)
 
-    fixtures = dict(rows20=rows20, rows20b=rows20b, rows21=rows21, dns=dns, px=px, pxb=pxb, eg=eg, ep=ep)
+    fixtures = dict(rows20=rows20, rows20b=rows20b, rows21=rows21, dns=dns, px=px, pxb=pxb, pxc=pxc, eg=eg, ep=ep)
 
     # search 51: the text handed to the model holds rule ids and counts only
     segs = segments("51")
@@ -539,9 +596,11 @@ def manual_hunts(fix):
     check("hunt B2 flags the scan spread over eight sources", [(r["http_user_agent"], r["sources"], r["requests"]) for r in out] == [("Fuzz Faster U Fool v2.1.0", 8.0, 160.0)], str(out)[:200])
     out = splx.run(tail("C1"), tstats(fix["dns"], ["src", "query"], count="queries"), {})
     check("hunt C1 counts the three callback names", [(r["src"], r["queries"]) for r in out] == [("10.0.0.5", 3.0)], str(out)[:200])
-    out = splx.run(tail("D1"), tstats(fix["px"], ["src", "dest", "http_user_agent", "url"], span=60, times=True), {})
+    out = splx.run(tail("D1"), tstats(fix["px"], ["src", "dest", "http_user_agent", "http_method", "url"], span=60, times=True), {})
     check("hunt D1 flags the default-profile implant only", [r["src"] for r in out] == ["10.0.0.21"], str(out)[:200])
-    assert "min(_time) AS aof_t0 max(_time) AS aof_t1" in hunts["D1"]["query"] and "_time span=1m" in hunts["D1"]["query"]
+    assert "min(_time) AS aof_t0 max(_time) AS aof_t1" in hunts["D1"]["query"] and "_time span=1m" in hunts["D1"]["query"] and "Web.http_method" in hunts["D1"]["query"]
+    out = splx.run(tail("D1"), tstats(fix["pxc"], ["src", "dest", "http_user_agent", "http_method", "url"], span=60, times=True), {})
+    check("hunt D1 finds the implant behind an inspecting proxy and stays silent on tunnels alone", sorted(r["src"] for r in out) == ["10.0.0.31", "10.0.0.33"], str(out)[:200])
     out = splx.run(tail("D1"), [dict(r, requests=r["count"]) for r in fix["pxb"]], {})
     check("hunt D1 measures five minutes between request times, not between one-minute rows", [r["src"] for r in out] == ["10.0.0.27"], str(out)[:200])
     out = splx.run(tail("D2"), tstats(fix["eg"], ["src", "dest", "http_user_agent"]), {})
@@ -588,6 +647,7 @@ def mutations():
             ("aof_oob_match", '"[.](oast', '"(oast'), ("aof_oob_match", ")[.]+ \"", ")[.]\""), ("aof_oob_match", "lower(coalesce(query", "(coalesce(query"),
             ("aof_oob_match", "oast[.]online|", ""),
             ("aof_beacon_rule", " AND span>=300", ""), ("aof_beacon_rule", " AND beacon_requests=requests", ""),
+            ("aof_beacon_rule", 'where aof_method!="CONNECT" | ', ""), ("aof_beacon_rule", 'aof_method!="CONNECT"', 'aof_method="CONNECT"'),
             ("aof_beacon_rule", "min(aof_t0) as first_seen", "min(_time) as first_seen"), ("aof_beacon_rule", "max(aof_t1) as last_seen", "max(_time) as last_seen"),
             ("aof_beacon_rule", ' OR match(aof_path,"^/file/")', ""), ("aof_beacon_rule", "beacon_requests>=10", "beacon_requests>=100"),
             ("aof_beacon_rule", 'applewebkit/537.36" AND', 'applewebkit/537.36 (khtml" AND'),

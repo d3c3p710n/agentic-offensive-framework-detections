@@ -5,12 +5,12 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 
 - **17 framework dossiers** in [`frameworks/`](frameworks/), each from a static reading of the public source at a pinned commit.
 - **92 indicators**, every one with the file and line it comes from: [`data/indicators.csv`](data/indicators.csv), [`data/frameworks.json`](data/frameworks.json).
-- **A Splunk app**, `aof_detections` 0.1.2: 22 reports (52 rules; signature, behaviour, callback, AI Toolkit and LLM triage searches). Source in [`splunk/aof_detections/`](splunk/aof_detections/), package in [`splunk/releases/`](splunk/releases/).
+- **A Splunk app**, `aof_detections` 0.2.0: 22 reports (52 rules; signature, behaviour, callback, AI Toolkit and LLM triage searches). Source in [`splunk/aof_detections/`](splunk/aof_detections/), package in [`splunk/releases/`](splunk/releases/).
 - **9 manual hunts**, read-only and self-contained: [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf).
 - **ARTEX** has its own field guide and machine-learning app: [`artex/`](artex/).
 
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
-> instance. The matching logic was executed offline on test rows (68 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
+> instance. The matching logic was executed offline on test rows (76 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
 
 ## The frameworks
@@ -39,7 +39,7 @@ ARTEX is covered separately: [`artex/README.md`](artex/README.md).
 
 ## Using it
 
-**Splunk.** Install `splunk/releases/aof_detections-0.1.2.tar.gz` (SHA-256 `580d034e378f958778076359ba3bcb8ddf4a0c45bd079466ac4720649a0b7569`, 35,436 bytes) and follow the
+**Splunk.** Install `splunk/releases/aof_detections-0.2.0.tar.gz` (SHA-256 `ed3722be95b4989703b9ab9369775230cce58a1bf3968ca27bd54e3c68d68f7d`, 37,023 bytes) and follow the
 [app README](splunk/aof_detections/README.md): self-tests first, then the data check, then the detections, then one alert.
 For a one-off look, paste a search from [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf); those write nothing.
 

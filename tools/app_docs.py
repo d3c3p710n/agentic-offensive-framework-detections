@@ -48,7 +48,10 @@ SETTINGS = [("aof_summary_index", "Where findings and KPIs are stored."),
             ("aof_allowlist_srcs", "Your own scanners, monitors and test machines. Dropped by the reports that read web and proxy requests "
                                    "(10 to 21, 30, 31 and 40), so their requests produce no findings there. Reports 22, 23 and 32 start from your "
                                    "own servers and hosts and do not apply it."),
-            ("aof_server_hosts", "Which hosts count as your servers in DNS and firewall rows. **Set this before using searches 22 and 23.**"),
+            ("aof_server_hosts", "Which hosts count as your servers in DNS and firewall rows. **Set this before using searches 22 and 23.** "
+                                 "With the default, a workstation that resolves a callback name is reported like a server."),
+            ("aof_callback_ports_common", "Default callback ports that ordinary services use as well. Search 22 counts a connection to one of them only "
+                                          "when the address already has a finding that is more than a client-string artefact."),
             ("aof_web_rows", "Where inbound web requests come from: the CIM Web data model, or `aof_web_rows_raw` for raw logs."),
             ("aof_web_tstats_filter", "Extra filter on the inbound web rows."),
             ("aof_proxy_tstats_filter", "Which rows of the Web data model are your egress proxy. **Must not match inbound web logs.**"),
@@ -82,8 +85,8 @@ commit, and every rule names the file and line it comes from (`lookups/aof_rules
 | Requirement | Why |
 |---|---|
 | CIM **Web** data model with `src`, `dest`, `http_user_agent`, `http_method`, `url` (including the query string) and `status` | Searches 10, 11, 12, 20, 21 and 40. `src` must be the real client address, not your load balancer. No Web data model: point `aof_web_rows` at `aof_web_rows_raw`. |
-| The **Proxy** dataset of the Web data model for your egress proxy | Searches 30 and 31 (activity that starts inside your network). Optional. |
-| CIM **Network Resolution** (DNS) and **Network Traffic** data models | Searches 23 and 22 (callbacks from your servers). Optional. |
+| The **Proxy** dataset of the Web data model for your egress proxy | Searches 30 and 31 (activity that starts inside your network). Optional. Search 30 needs the paths, so for HTTPS it needs a proxy that inspects TLS; the CONNECT line such a proxy logs for each tunnel is ignored. |
+| CIM **Network Resolution** (DNS) and **Network Traffic** data models | Searches 23 and 22 (callbacks from your servers). Search 22 reads allowed and blocked connections (`action`). Optional. |
 | Endpoint process command lines and PowerShell script-block logs | Search 32. Optional. |
 | A dedicated summary index, by default `aof_summary`, and the right to run `collect` | Findings and KPIs are stored there. A finding holds a source address, a destination and a short sample of a URL and a client string. |
 | Splunk **AI Toolkit** with Python for Scientific Computing | Searches 41 and 42 (`fit` and `apply` of DensityFunction). Optional. |
@@ -148,7 +151,7 @@ Web data model ──► 40 site KPIs ──► 41 train (DensityFunction by hou
 | fixed probe constant | {kinds.get('probe_constant', 0)} | A constant from a framework's built-in probes: a multiplication, a marker word, a test host name, a control value, an invented HTTP method. | strong |
 | machine-written client string or header | {kinds.get('artifact', 0)} | A browser string that stops after the WebKit token, a two-number Chrome version, a bare `Mozilla/5.0`, a fixed browser string, a non-browser `Accept` value. | weak, shared with other software |
 | behaviour | 2 | Several vulnerability classes from one source in 15 minutes; one wordlist scan spread over many sources. | weak alone |
-| callback | 2 | A server resolves a public callback name; a server connects back to an address that probed it on a default listener port. | strong |
+| callback | 2 | A server resolves a public callback name; a server connects back, or tries to and is blocked, to an address that probed it on a default listener port. | strong |
 | implant default profile, host artefact | {kinds.get('beacon', 0) + kinds.get('host_artifact', 0)} | Default paths and client string of one framework's implant; file names and script text of one framework's generated scripts. | strong |
 
 **Tiers** (search 50, one row per source over 24 hours):
@@ -162,8 +165,9 @@ Web data model ──► 40 site KPIs ──► 41 train (DensityFunction by hou
 For callback, implant, egress and host findings the `src` of the row is your own host.
 
 **AI Toolkit content.** Search 41 fits one DensityFunction per site KPI and hour of day; search 42 flags a 15-minute period in
-which the site sees unusually many machine-written client strings or sources probing three or more vulnerability classes,
-and any period with a probe constant. Search 51 uses the `ai` command. Per-source behaviour models (bursts, pauses, client
+which the site sees unusually many machine-written client strings (the cut-off and two-number browser strings and the
+non-browser Accept values; not the strings that real browsers send as well) or sources probing three or more
+vulnerability classes, and any period with a probe constant. Search 51 uses the `ai` command. Per-source behaviour models (bursts, pauses, client
 rotation, tool mix) are in the separate ARTEX ML pack; they do not depend on ARTEX and their findings enter the rollup
 through the macro `aof_ml_hits`.
 
@@ -208,6 +212,8 @@ give the roles read access to the summary index. Check the effective permissions
 - **Static reading.** Rules come from source code at one commit. Statements about TLS fingerprints, pacing or concurrency in
   the dossiers are what the code implies, not measurements.
 - **No detection rate.** Nothing here was measured against a real run, so no false-positive or detection rate is claimed.
+  Version 0.2.0 was measured and tuned on a synthetic dataset in which the frameworks' traffic is modelled from the records;
+  `docs/EFFICACY.md` in the repository says what that does and does not show.
 - **Shared signals.** Vulnerability scanners and approved tests trigger the behaviour and callback rules as well.
 - The DensityFunction searches have not been run; a KPI that is zero in every training row for an hour of the day may need
   `aof_density_options` adjusted.
@@ -241,6 +247,7 @@ separate projects with their own licences; the short strings quoted from their c
 
 | Version | Date | Change |
 |---|---|---|
+| 0.2.0 | 2026-12-13 | Changes after measuring the searches on a synthetic two-day dataset (`docs/EFFICACY.md` in the repository). Search 30 ignores the CONNECT rows of a proxy that inspects TLS; before, such a proxy hid the default implant from the rule. Search 22 reads blocked connections as well as allowed ones and says which it saw; before, a callback that the firewall stopped was not reported. Search 22 takes port 8000 for a callback only when the address has a finding that is more than a client-string artefact (new macro `aof_callback_ports_common`). Search 12 reports the two weakest artefacts only when the client errors fall on at least five different paths; before, a page that kept polling after its session expired and a monitor on a removed path were reported. The site KPI of search 40 no longer counts client strings that real browsers send as well. Self-test 94 has a case with CONNECT rows. |
 | 0.1.2 | 2026-12-13 | Report 20 counts each probing request once, also when its URL matches several classes; before, three requests that matched four classes each reached the threshold of 12. Report 30 measures the five minutes from the first to the last request; before, it measured between one-minute rows and could be up to a minute short. The indicator table labels port ranges and behaviour descriptions as such. |
 | 0.1.1 | 2026-12-13 | Licence text added as `LICENSE.md`. Comments at the top of the generated files name the generator. Searches, macros and lookups are those of 0.1.0. Not offered on threatdossier.com. |
 | 0.1.0 | 2026-12-13 | First release, published on threatdossier.com (SHA-256 `3eca1385a8d546daf94787518263bb3ee8718b237727a7956e2d19f27d901552`). |
