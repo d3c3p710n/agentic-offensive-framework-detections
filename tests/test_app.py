@@ -360,6 +360,12 @@ def detections():
         check("search 22 does not take port 8000 for a callback when the address has only a client-string artefact, and does on a reverse-shell port or after a stronger finding",
               sorted((r["src"], r["sample_url"]) for r in out) == [("198.51.100.213", "4444"), ("198.51.100.214", "8000"), ("198.51.100.215", "8000")], str([(r.get("src"), r.get("sample_url")) for r in out]))
         assert MACROS["aof_callback_ports_common"] == "dest_port=8000"
+        # the documented switch: with false() port 8000 is a callback port like the others
+        post_all = splx.expand(" | ".join(s for s in segments("22", dict(MACROS, aof_callback_ports_common="false()"))[j[0] + 1:] if s != "noop_sink"), MACROS)
+        out = run(post_all, [dict(l, **idx2[sstr(l["src"])]) for l in left if sstr(l.get("src")) in idx2])
+        check("search 22 with aof_callback_ports_common set to false() reports the port-8000 connection after a client-string artefact too",
+              sorted((r["src"], r["sample_url"]) for r in out) == [("198.51.100.212", "8000"), ("198.51.100.213", "4444"), ("198.51.100.214", "8000"), ("198.51.100.215", "8000")],
+              str([(r.get("src"), r.get("sample_url")) for r in out]))
 
     # search 23: callback names
     dns = [dict(_time=T0, src="10.0.0.5", query=q, count=1) for q in

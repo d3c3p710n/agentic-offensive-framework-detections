@@ -123,6 +123,8 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
 > instance. The matching logic was executed offline on test rows ({N['checks']} checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
+> The searches were also measured on two days of synthetic logs in which the frameworks' traffic is modelled from the records,
+> and changed where that showed a gap: [docs/EFFICACY.md](docs/EFFICACY.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
 
 ## The frameworks
@@ -156,6 +158,7 @@ Each framework was read at one commit. Facts went into a record ([`research/reco
 every cited line from that commit and fails when the expected text is not there ([`research/build_records.py`](research/build_records.py)).
 The Splunk app is generated from the records ([`tools/`](tools/)), so a rule cannot exist without a checked reference.
 Details: [docs/METHOD.md](docs/METHOD.md). Coverage per framework: [docs/COVERAGE.md](docs/COVERAGE.md).
+What the searches do on synthetic logs, and what was changed because of it: [docs/EFFICACY.md](docs/EFFICACY.md).
 
 {SITE_NOTE}## Licence
 
@@ -258,6 +261,7 @@ def validation():
 | Generated app | lint: no dollar signs or backslashes in SPL, every macro defined and used, every lookup shipped, schedules tile without gap or overlap | pass |
 | Self-test reports 90 to 95 | run with the offline SPL model on the shipped test rows | 6 of 6 `PASS` |
 | Detection searches | row-level logic run on positive rows and look-alikes (documentation addresses only) | pass |
+| Synthetic logs | two days of logs of a fictional company written with EvidenceForge, with framework traffic modelled from the records and benign look-alikes; the shipped search text run on them with the offline model, tuned on day 1 and reported on day 2 | see [EFFICACY.md](EFFICACY.md) |
 | Reports with no offline run | {" and ".join(VAL["reports_without_offline_run"])}: they rest on `fit` and `apply`, which the model cannot run | open until run in Splunk |
 | Rule sources | every rule cites file-and-line references of recorded indicators; for client-string and `Accept` rules the cited string must satisfy the rule's own condition | {VAL["rule_source_lines"]} lines cited, {VAL["rule_source_lines_matched"]} strings matched |
 | Manual hunts | same rows as the app searches | {N['hunts']} of {N['hunts']} agree |
@@ -350,6 +354,27 @@ def csv_text(cols, rows):
     return buf.getvalue()
 
 
+def check_links():
+    """Every relative link in the README, the documents, the dossiers and the app's README must point at a file of this repository.
+    docs/EFFICACY.md is not generated here (the dataset behind it is not in the repository), so a missing copy would otherwise go unnoticed."""
+    import re
+    pages = [os.path.join(OUT, "README.md"), os.path.join(APP, "README.md"), os.path.join(OUT, "artex", "README.md")]
+    for folder in ("docs", "frameworks"):
+        pages += [os.path.join(OUT, folder, n) for n in sorted(os.listdir(os.path.join(OUT, folder))) if n.endswith(".md")]
+    bad = []
+    for page in pages:
+        text = open(page, encoding="utf-8").read()
+        for target in re.findall(r"\]\(([^)\s]+)\)", text):
+            if re.match(r"[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
+                continue
+            path = os.path.normpath(os.path.join(os.path.dirname(page), target.split("#")[0]))
+            if not os.path.exists(path):
+                bad.append("%s -> %s" % (os.path.relpath(page, OUT), target))
+    if bad:
+        raise SystemExit("links to files that do not exist:\n  " + "\n  ".join(bad))
+    return len(pages)
+
+
 def main():
     for d in ("frameworks",):                      # generated folders are rebuilt from scratch
         if os.path.isdir(os.path.join(OUT, d)):
@@ -370,6 +395,7 @@ def main():
     have = os.path.isfile(os.path.join(OUT, "artex", "artex_ml_detections-1.0.1-defender.tar.gz"))
     write(os.path.join(OUT, "artex", "README.md"), artex_readme(have))
     print("written: README.md, %d dossiers, docs/, data/, splunk/manual_hunts.conf, artex/README.md" % len(FW))
+    print("links: every relative link in %d pages points at a file of the repository" % check_links())
 
 
 if __name__ == "__main__":

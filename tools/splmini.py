@@ -404,6 +404,11 @@ def _true():
     return True
 
 
+@fn("false")
+def _false():
+    return False
+
+
 @fn("tonumber")
 def _tonumber(v, base=None):
     if base is not None:
