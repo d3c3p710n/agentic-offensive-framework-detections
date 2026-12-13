@@ -7,8 +7,9 @@ F = Framework(
     summary="""A web platform in which an agent drives about a hundred scanner and exploitation tools through
     YAML tool definitions, with role presets, a knowledge base and an attack-chain graph. It also contains a
     command-and-control module that builds Go beacons, and a manager for web shells already planted on a target.
-    The original repository was deleted in November 2026; this record is taken from a former contributor's
-    continuation, and the indicators marked below were also checked in the original's last commit.""")
+    The original repository is no longer available on GitHub; the last commit of the original line in this
+    history is dated 19 November 2026. This record is taken from a public continuation, and the beacon and web
+    shell indicators below were also checked in that last original commit.""")
 
 F.note("execution", """Tools run on the platform host (the image is Kali-based) with arguments from the tool
 definitions unless the model overrides them. The beacon speaks HTTP, WebSocket or raw TCP to a listener and

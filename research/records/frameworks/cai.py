@@ -6,8 +6,8 @@ F = Framework(
     language="Python", kind="agent framework with many security agent presets",
     summary="""A framework for building security agents, shipped with presets such as red teamer, bug bounty hunter,
     web pentester, retester and replay-attack agent. Tools are thin wrappers that pass the model's arguments to
-    nmap, curl, wget, netcat or a generic shell, plus a web fetcher, web shell helpers and an SSH helper. Upstream
-    archived the repository; this is its final public snapshot.""")
+    nmap, curl, wget, netcat or a generic shell, plus a web fetcher, web shell helpers and an SSH helper. The
+    public repository's default branch, named archive, holds a single snapshot commit.""")
 
 F.note("execution", """Commands run on the operator's machine, in a container or over SSH, as the operator
 configures. The development container is Kali with the full headless tool set. The model supplies every

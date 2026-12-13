@@ -290,7 +290,7 @@ def sources():
         o.append("| %s | https://github.com/%s | `%s` | %s |" % (f["name"], f["upstream"], f["commit"], f["commit_date"]))
     o += ["", "## Other references", "",
           "- ProjectDiscovery, interactsh: default public servers `oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me` "
-          "(https://github.com/projectdiscovery/interactsh and https://blog.projectdiscovery.io/interactsh-v1/); `interact.sh` is the "
+          "(https://github.com/projectdiscovery/interactsh and https://projectdiscovery.io/blog/interactsh-v1, 24 January 2022); `interact.sh` is the "
           "older public server.",
           "- Splunk, Search Reference, `tstats` (child datasets with `nodename`): "
           "https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.4/search-commands/tstats",

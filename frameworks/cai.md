@@ -8,7 +8,7 @@
 | Language | Python |
 | Licence of the upstream project | MIT parts plus a research-only licence |
 
-A framework for building security agents, shipped with presets such as red teamer, bug bounty hunter, web pentester, retester and replay-attack agent. Tools are thin wrappers that pass the model's arguments to nmap, curl, wget, netcat or a generic shell, plus a web fetcher, web shell helpers and an SSH helper. Upstream archived the repository; this is its final public snapshot.
+A framework for building security agents, shipped with presets such as red teamer, bug bounty hunter, web pentester, retester and replay-attack agent. Tools are thin wrappers that pass the model's arguments to nmap, curl, wget, netcat or a generic shell, plus a web fetcher, web shell helpers and an SSH helper. The public repository's default branch, named archive, holds a single snapshot commit.
 
 ## How it runs
 

@@ -8,7 +8,7 @@
 | Language | Go |
 | Licence of the upstream project | Apache-2.0 |
 
-A web platform in which an agent drives about a hundred scanner and exploitation tools through YAML tool definitions, with role presets, a knowledge base and an attack-chain graph. It also contains a command-and-control module that builds Go beacons, and a manager for web shells already planted on a target. The original repository was deleted in November 2026; this record is taken from a former contributor's continuation, and the indicators marked below were also checked in the original's last commit.
+A web platform in which an agent drives about a hundred scanner and exploitation tools through YAML tool definitions, with role presets, a knowledge base and an attack-chain graph. It also contains a command-and-control module that builds Go beacons, and a manager for web shells already planted on a target. The original repository is no longer available on GitHub; the last commit of the original line in this history is dated 19 November 2026. This record is taken from a public continuation, and the beacon and web shell indicators below were also checked in that last original commit.
 
 ## How it runs
 

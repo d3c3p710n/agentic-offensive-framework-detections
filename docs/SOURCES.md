@@ -24,7 +24,7 @@
 
 ## Other references
 
-- ProjectDiscovery, interactsh: default public servers `oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me` (https://github.com/projectdiscovery/interactsh and https://blog.projectdiscovery.io/interactsh-v1/); `interact.sh` is the older public server.
+- ProjectDiscovery, interactsh: default public servers `oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me` (https://github.com/projectdiscovery/interactsh and https://projectdiscovery.io/blog/interactsh-v1, 24 January 2022); `interact.sh` is the older public server.
 - Splunk, Search Reference, `tstats` (child datasets with `nodename`): https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.4/search-commands/tstats
 - Splunk AI Toolkit documentation: DensityFunction, `fit`, `apply`, the `ai` command.
 - Splunk Common Information Model: Web, Network Resolution, Network Traffic, Endpoint.

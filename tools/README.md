@@ -13,6 +13,7 @@ Python 3.10 or later, standard library only.
 | `build_repo.py` | Writes this repository's README, the dossiers, `docs/`, `data/*.csv` and the manual hunts file. |
 | `splmini.py`, `splx.py` | A small model of SPL used by the tests. It is not Splunk; see `docs/VALIDATION.md`. |
 | `build_all.sh` | Runs all of the above in order. |
+| `export_site.py` | Writes the data module that the ThreatDossier page renders. |
 
 ```
 ./tools/build_all.sh /path/to/clones            # repositories of the frameworks, <repo>.git or <repo>

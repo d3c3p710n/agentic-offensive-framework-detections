@@ -8,7 +8,7 @@
   "licence": "MIT parts plus a research-only licence",
   "language": "Python",
   "kind": "agent framework with many security agent presets",
-  "summary": "A framework for building security agents, shipped with presets such as red teamer, bug bounty hunter, web pentester, retester and replay-attack agent. Tools are thin wrappers that pass the model's arguments to nmap, curl, wget, netcat or a generic shell, plus a web fetcher, web shell helpers and an SSH helper. Upstream archived the repository; this is its final public snapshot.",
+  "summary": "A framework for building security agents, shipped with presets such as red teamer, bug bounty hunter, web pentester, retester and replay-attack agent. Tools are thin wrappers that pass the model's arguments to nmap, curl, wget, netcat or a generic shell, plus a web fetcher, web shell helpers and an SSH helper. The public repository's default branch, named archive, holds a single snapshot commit.",
   "notes": {
    "execution": "Commands run on the operator's machine, in a container or over SSH, as the operator configures. The development container is Kali with the full headless tool set. The model supplies every argument, so there are no default scanner flags.",
    "stealth": "The web fetcher sends browser-like headers, and when a page looks like an anti-bot challenge it retries through a library that imitates Chrome 124's TLS handshake. The browser string can be replaced through an environment variable described as an operational-security override.",
@@ -410,7 +410,7 @@
   "licence": "Apache-2.0",
   "language": "Go",
   "kind": "AI attack platform with its own command-and-control and web shell manager",
-  "summary": "A web platform in which an agent drives about a hundred scanner and exploitation tools through YAML tool definitions, with role presets, a knowledge base and an attack-chain graph. It also contains a command-and-control module that builds Go beacons, and a manager for web shells already planted on a target. The original repository was deleted in November 2026; this record is taken from a former contributor's continuation, and the indicators marked below were also checked in the original's last commit.",
+  "summary": "A web platform in which an agent drives about a hundred scanner and exploitation tools through YAML tool definitions, with role presets, a knowledge base and an attack-chain graph. It also contains a command-and-control module that builds Go beacons, and a manager for web shells already planted on a target. The original repository is no longer available on GitHub; the last commit of the original line in this history is dated 19 November 2026. This record is taken from a public continuation, and the beacon and web shell indicators below were also checked in that last original commit.",
   "notes": {
    "execution": "Tools run on the platform host (the image is Kali-based) with arguments from the tool definitions unless the model overrides them. The beacon speaks HTTP, WebSocket or raw TCP to a listener and polls at a fixed interval with optional jitter. The web shell manager sends each command as a form field or query parameter to the shell's address.",
    "stealth": "The beacon's browser string and paths are fields of a profile, so an operator can change them. The defaults are what a first-time user gets.",
