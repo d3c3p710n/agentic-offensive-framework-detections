@@ -1,0 +1,10 @@
+t,host,host_text,exp_host
+1797120000,host00,tar czf /tmp/.x/cs_stage_1797140000.tar.gz /var/www/html,cyberstrike.linux.stage
+1797120001,host01,mkfifo /dev/shm/.cs_pipe_4242,cyberstrike.linux.shm
+1797120002,host02,cat /dev/shm/.cs_out_31337,cyberstrike.linux.shm
+1797120003,host03,"$wc.Headers.Add(""X-Session"", ""$(Get-Random -Minimum 100000 -Maximum 999999)"")",cyberstrike.windows.upload
+1797120004,host04,tar czf /backup/site_stage_1.tar.gz /var/www,none
+1797120005,host05,ls -la /dev/shm/.css_cache_1,none
+1797120006,host06,Get-Random -Minimum 100000 -Maximum 999999,none
+1797120007,host07,"Invoke-WebRequest -Headers @{""X-Session""=""abc""} -Uri https://intranet.example/",none
+1797120008,host08,/usr/bin/python3 /opt/app/manage.py runserver,none

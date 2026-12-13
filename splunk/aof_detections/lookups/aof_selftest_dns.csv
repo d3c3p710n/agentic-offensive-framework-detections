@@ -1,0 +1,17 @@
+t,src,query,count,exp_oob
+1797120000,10.0.0.5,c6a1b2d3e4f5.oast.fun,1,1
+1797120001,10.0.0.5,x.y.OAST.pro.,1,1
+1797120002,10.0.0.5,oast.me,1,1
+1797120003,10.0.0.5,a.b.c.oast.live,1,1
+1797120004,10.0.0.5,q1.oast.site,1,1
+1797120005,10.0.0.5,zz.oast.online.,1,1
+1797120006,10.0.0.5,c8k2.interact.sh,1,1
+1797120007,10.0.0.5,toast.fun,1,0
+1797120008,10.0.0.5,oast.fund,1,0
+1797120009,10.0.0.5,oast.fun.example.com,1,0
+1797120010,10.0.0.5,www.example.com,1,0
+1797120011,10.0.0.5,myoast.live,1,0
+1797120012,10.0.0.5,oast.pro.evil.example,1,0
+1797120013,10.0.0.5,oastxfun,1,0
+1797120014,10.0.0.5,interact.shop,1,0
+1797120015,10.0.0.5,reinteract.sh,1,0

@@ -1,0 +1,31 @@
+t,win,src,dest,aof_rule,aof_kind,aof_conf,aof_framework,aof_rev
+1797120030,1797120000,203.0.113.10,www.shop.example,hexstrike-ai.ua.1,named_client,high,HexStrike AI,1797122000
+1797120930,1797120900,203.0.113.11,www.shop.example,cai.ua.1,named_client,medium,CAI (Cybersecurity AI),1797122000
+1797121830,1797121800,203.0.113.12,www.shop.example,shared.ssti.7919x6841,probe_constant,high,PentestCode | CyberStrike,1797122000
+1797122730,1797122700,203.0.113.13,www.shop.example,family.ua.truncated,artifact,medium,any,1797122000
+1797120030,1797120000,203.0.113.14,www.shop.example,family.ua.truncated,artifact,medium,any,1797122000
+1797120930,1797120900,203.0.113.14,www.shop.example,family.ua.bare_mozilla,artifact,low,any,1797122000
+1797121830,1797121800,203.0.113.15,www.shop.example,family.ua.fixed_string,artifact,low,any,1797122000
+1797122730,1797122700,203.0.113.15,www.shop.example,family.behaviour.class_spread,behaviour,medium,any,1797122000
+1797120030,1797120000,203.0.113.16,www.shop.example,family.behaviour.class_spread,behaviour,medium,any,1797122000
+1797120930,1797120900,203.0.113.16,www.shop.example,family.behaviour.class_spread,behaviour,medium,any,1797122000
+1797120030,1797120000,203.0.113.22,www.shop.example,cai.ua.1,named_client,high,CAI (Cybersecurity AI),1797121000
+1797120030,1797120000,203.0.113.22,www.shop.example,cai.ua.1,named_client,medium,CAI (Cybersecurity AI),1797123000
+1797120030,1797120000,203.0.113.23,www.shop.example,cai.ua.1,named_client,medium,CAI (Cybersecurity AI),1797123000
+1797120030,1797120000,203.0.113.23,www.shop.example,cai.ua.1,named_client,high,CAI (Cybersecurity AI),1797121000
+1797121830,1797121800,203.0.113.17,www.shop.example,family.behaviour.callback,callback,high,any,1797122000
+1797120030,1797120000,203.0.113.18,www.shop.example,family.ua.fixed_string,artifact,low,any,1797122000
+1797120930,1797120900,203.0.113.18,www.shop.example,family.ua.fixed_string,artifact,low,any,1797122000
+1797120930,1797120900,203.0.113.19,www.shop.example,family.behaviour.class_spread,behaviour,medium,any,1797122000
+1797121830,1797121800,203.0.113.19,www.shop.example,family.behaviour.spread_scan,behaviour,medium,any,1797122000
+1797122730,1797122700,203.0.113.20,www.shop.example,family.accept.non_browser,artifact,medium,any,1797122000
+1797120030,1797120000,203.0.113.21,www.shop.example,family.behaviour.oob_dns,callback,medium,any,1797122000
+1797120930,1797120900,10.20.30.40,www.shop.example,cyberstrikeai.beacon.paths,beacon,medium,CyberStrikeAI,1797122000
+1797121830,1797121800,10.20.30.41,www.shop.example,pentagi.ua.1,named_client_egress,high,PentAGI,1797122000
+1797122730,1797122700,10.20.30.42,www.shop.example,cyberstrike.linux.shm,host_artifact,medium,CyberStrike,1797122000
+1797120030,1797120000,203.0.113.30,www.shop.example,artex.ml.m1,behaviour,medium,any (behaviour model),1797122000
+1797120930,1797120900,203.0.113.30,www.shop.example,artex.ml.m2,behaviour,medium,any (behaviour model),1797122000
+1797120030,1797120000,203.0.113.31,www.shop.example,artex.ml.m1,behaviour,medium,any (behaviour model),
+1797120930,1797120900,203.0.113.31,www.shop.example,artex.ml.m1,behaviour,medium,any (behaviour model),
+1797120030,1797120000,203.0.113.32,www.shop.example,artex.ml.m3,behaviour,medium,any (behaviour model),1797122000
+1797120930,1797120900,203.0.113.32,www.shop.example,family.ua.truncated,artifact,medium,any,1797122000

@@ -1,0 +1,2147 @@
+[
+ {
+  "slug": "cai",
+  "name": "CAI (Cybersecurity AI)",
+  "upstream": "aliasrobotics/cai",
+  "commit": "6dc79257777f5f1c9500b4d2319935d34a47412e",
+  "commit_date": "2026-08-22",
+  "licence": "MIT parts plus a research-only licence",
+  "language": "Python",
+  "kind": "agent framework with many security agent presets",
+  "summary": "A framework for building security agents, shipped with presets such as red teamer, bug bounty hunter, web pentester, retester and replay-attack agent. Tools are thin wrappers that pass the model's arguments to nmap, curl, wget, netcat or a generic shell, plus a web fetcher, web shell helpers and an SSH helper. Upstream archived the repository; this is its final public snapshot.",
+  "notes": {
+   "execution": "Commands run on the operator's machine, in a container or over SSH, as the operator configures. The development container is Kali with the full headless tool set. The model supplies every argument, so there are no default scanner flags.",
+   "stealth": "The web fetcher sends browser-like headers, and when a page looks like an anti-bot challenge it retries through a library that imitates Chrome 124's TLS handshake. The browser string can be replaced through an environment variable described as an operational-security override.",
+   "detection": "The fetcher's default browser string is malformed: it says Chrome/124.0, where every real Chrome sends four numbers. Its Accept value asks for PDF and JSON, which browsers do not. The retry path pairs that string with a Chrome 124 handshake, which is a version real users left long ago. Everything else looks like hand-driven nmap, curl and netcat.",
+   "limits": "The model chooses all tool arguments. The fetcher is used for pages the agent wants to read, which may or may not include the target."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "src/cai/tools/web/fetch_url.py:228",
+    "anchor": "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "generic": false,
+    "logsrc": "web",
+    "note": "default of the web fetcher; note the two-part Chrome version",
+    "source_url": "https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/src/cai/tools/web/fetch_url.py#L228"
+   },
+   {
+    "type": "header",
+    "value": "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf,application/json;q=0.9,*/*;q=0.5",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "src/cai/tools/web/fetch_url.py:231",
+    "anchor": "application/pdf,application/json;q=0.9,*/*;q=0.5",
+    "generic": false,
+    "logsrc": "web",
+    "note": "Accept value of the web fetcher",
+    "source_url": "https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/src/cai/tools/web/fetch_url.py#L231"
+   },
+   {
+    "type": "behaviour",
+    "value": "retry with an imitated Chrome 124 TLS handshake after an anti-bot page",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "src/cai/tools/web/fetch_url.py:309",
+    "anchor": "impersonate=\"chrome124\"",
+    "generic": false,
+    "logsrc": "web",
+    "note": "second request for the same address with a different TLS fingerprint",
+    "source_url": "https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/src/cai/tools/web/fetch_url.py#L309"
+   },
+   {
+    "type": "payload",
+    "value": "<?php system($_GET['cmd']); ?>",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "src/cai/tools/web/webshell_suit.py:20",
+    "anchor": "<?php system($_GET['cmd']); ?>",
+    "generic": true,
+    "logsrc": "web",
+    "note": "body of the generated web shell, uploaded as shell.php by default and driven with ?cmd=",
+    "source_url": "https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/src/cai/tools/web/webshell_suit.py#L20"
+   }
+  ],
+  "tools": [
+   {
+    "name": "nmap",
+    "defaults": "arguments supplied by the model",
+    "ref": "src/cai/tools/reconnaissance/nmap.py:21",
+    "note": "",
+    "anchor": "f\"nmap {args} {target}\"",
+    "source_url": "https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/src/cai/tools/reconnaissance/nmap.py#L21"
+   },
+   {
+    "name": "curl",
+    "defaults": "arguments supplied by the model",
+    "ref": "src/cai/tools/reconnaissance/curl.py:21",
+    "note": "",
+    "anchor": "f\"curl {args} {target}\"",
+    "source_url": "https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/src/cai/tools/reconnaissance/curl.py#L21"
+   },
+   {
+    "name": "kali-linux-headless",
+    "defaults": "tool set of the development container",
+    "ref": ".devcontainer/Dockerfile:92",
+    "note": "",
+    "anchor": "kali-linux-headless",
+    "source_url": "https://github.com/aliasrobotics/cai/blob/6dc79257777f5f1c9500b4d2319935d34a47412e/.devcontainer/Dockerfile#L92"
+   }
+  ],
+  "exposure": []
+ },
+ {
+  "slug": "cairn",
+  "name": "Cairn",
+  "upstream": "oritera/Cairn",
+  "commit": "8e7e0ea67552383851dfcabfba0c4e9c8d007878",
+  "commit_date": "2026-09-07",
+  "licence": "AGPL-3.0",
+  "language": "Python",
+  "kind": "blackboard orchestrator over coding-agent CLIs",
+  "summary": "A server that keeps a graph of facts and intents for each project, and a dispatcher that hands each intent to a worker. The workers are ordinary coding-agent command-line tools (Claude Code, Codex, pi) started inside one Kali container per project. Cairn itself sends nothing to the target; the agent CLI does, with whatever Kali tool it picks.",
+  "notes": {
+   "execution": "One worker container per project, started with host networking, so traffic leaves with the operator host's address. Three task types: bootstrap (one direct attempt), reason (propose at most two new intents) and explore (work one intent). Each task has a 300 second budget plus 90 seconds to summarise.",
+   "stealth": "None in the code. The container instructions tell the agent to use the operator's public address for reverse shells, out-of-band data and callback web servers, kept alive in tmux sessions.",
+   "detection": "No client identifier of its own. What is fixed is the shape: up to four workers per project (eight overall) probing the same target at once, each in a burst of at most about five minutes, with the tools of a stock Kali image plus nuclei 3.7.1, and callbacks to listeners on the source address.",
+   "limits": "All tool choices are made by the model at run time. The numbers come from the example dispatch file and are the operator's to change."
+  },
+  "indicators": [
+   {
+    "type": "behaviour",
+    "value": "up to 4 concurrent workers per project, 8 overall",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "dispatch.example.yaml:17",
+    "anchor": "max_project_workers: 4",
+    "generic": false,
+    "logsrc": "web",
+    "note": "parallel independent probing sessions from one source",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L17"
+   },
+   {
+    "type": "behaviour",
+    "value": "explore tasks are cut off after 300 seconds",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "dispatch.example.yaml:39",
+    "anchor": "timeout: 300",
+    "generic": false,
+    "logsrc": "web",
+    "note": "activity arrives in bursts of at most about five minutes per intent",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L39"
+   },
+   {
+    "type": "behaviour",
+    "value": "worker container uses host networking",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "dispatch.example.yaml:46",
+    "anchor": "network_mode: \"host\"",
+    "generic": false,
+    "logsrc": "web",
+    "note": "scans and callback listeners share the operator host's address",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/dispatch.example.yaml#L46"
+   }
+  ],
+  "tools": [
+   {
+    "name": "nuclei",
+    "defaults": "version 3.7.1 pinned in the worker image, community templates",
+    "ref": "container/Dockerfile:24",
+    "note": "",
+    "anchor": "v3.7.1",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/container/Dockerfile#L24"
+   },
+   {
+    "name": "kali-linux-headless",
+    "defaults": "full Kali headless tool set in the worker image",
+    "ref": "container/Dockerfile:4",
+    "note": "",
+    "anchor": "kali-linux-headless",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/container/Dockerfile#L4"
+   },
+   {
+    "name": "dirsearch, naabu, nikto, netexec, chisel",
+    "defaults": "added to the worker image",
+    "ref": "container/Dockerfile:15",
+    "note": "",
+    "anchor": "dirsearch",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/container/Dockerfile#L15"
+   },
+   {
+    "name": "playwright-cli",
+    "defaults": "Chromium, installed globally in the worker image",
+    "ref": "container/Dockerfile:19",
+    "note": "",
+    "anchor": "@playwright/cli",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/container/Dockerfile#L19"
+   },
+   {
+    "name": "claude-code",
+    "defaults": "2.1.98, one of three worker types",
+    "ref": "container/Dockerfile:68",
+    "note": "",
+    "anchor": "claude-code@2.1.98",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/container/Dockerfile#L68"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "Cairn server (FastAPI, page title \"Cairn\")",
+    "port": 8000,
+    "ref": "cairn/src/cairn/cli.py:18",
+    "note": "",
+    "anchor": "default=8000",
+    "source_url": "https://github.com/oritera/Cairn/blob/8e7e0ea67552383851dfcabfba0c4e9c8d007878/cairn/src/cairn/cli.py#L18"
+   }
+  ]
+ },
+ {
+  "slug": "cyberstrike",
+  "name": "CyberStrike",
+  "upstream": "CyberStrikeus/CyberStrike",
+  "commit": "fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4",
+  "commit_date": "2026-12-13",
+  "licence": "AGPL-3.0",
+  "language": "TypeScript",
+  "kind": "coding-agent fork with a large built-in offensive tool set",
+  "summary": "A fork of the OpenCode terminal coding agent with many purpose-built offensive tools: deterministic web probes (injection, access control, session, error and identity probes) that replay captured browser requests with one input changed, a capture browser, an out-of-band callback tool, and script generators for post-exploitation on Linux, Windows, macOS, containers and Kubernetes.",
+  "notes": {
+   "execution": "Runs on the operator's machine. The web probes take a request captured by the tool's own browser, keep its headers and resend it with a mutated value, so they look like the browser that made the original request. Each probe has a request budget, a 15 second timeout and backs off on errors.",
+   "stealth": "Web probes inherit a real browser's headers. The web fetch tool presents desktop Chrome 143 on Windows. The post-exploitation generators include evasion and clean-up scripts.",
+   "detection": "The probe payloads contain constants that do not change between runs: an invented HTTP method (CSPROBE), a fixed multiplication and addition for template injection, a host name under poison.test for Host-header tests, a cookie name that starts with crlfm, and upload file names that start with cs_up. On a compromised host the generated scripts use the prefix cs_ for staged archives, shared-memory files and persistence entries, and the Windows upload helper adds an X-Session header with a six-digit number.",
+   "limits": "The constants can be edited in source. The model can also send its own requests through the shell, which carry none of these markers."
+  },
+  "indicators": [
+   {
+    "type": "payload",
+    "value": "CSPROBE",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/probe/verb.ts:28",
+    "anchor": "ARBITRARY_VERB = \"CSPROBE\"",
+    "generic": false,
+    "logsrc": "web",
+    "note": "invented HTTP method sent after HEAD, OPTIONS and GET to test method-based access control",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/probe/verb.ts#L28"
+   },
+   {
+    "type": "payload",
+    "value": "7919*6841",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/payloads/ssti.ts:3",
+    "anchor": "SSTI_EXPR",
+    "generic": false,
+    "logsrc": "web",
+    "note": "template-injection expression wrapped in nine template syntaxes; expected product 54173879",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/payloads/ssti.ts#L3"
+   },
+   {
+    "type": "payload",
+    "value": "7919191|add:6841",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/payloads/ssti.ts:18",
+    "anchor": "SSTI_ADD_A = 7919191",
+    "generic": false,
+    "logsrc": "web",
+    "note": "Django-style template-injection variant; expected sum 7926032",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/payloads/ssti.ts#L18"
+   },
+   {
+    "type": "payload",
+    "value": "ma?m[0-9a-f]{10}\\.poison\\.test",
+    "match": "regex",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/probe/host-header.ts:47",
+    "anchor": ".poison.test",
+    "generic": false,
+    "logsrc": "web",
+    "note": "spoofed host name in Host and forwarding headers",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/probe/host-header.ts#L47"
+   },
+   {
+    "type": "payload",
+    "value": "crlfm[0-9a-f]{10}",
+    "match": "regex",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/probe/crlf.ts:50",
+    "anchor": "\"crlf\" + nonce()",
+    "generic": false,
+    "logsrc": "web",
+    "note": "cookie name in the injected Set-Cookie line of the CR-LF probe",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/probe/crlf.ts#L50"
+   },
+   {
+    "type": "payload",
+    "value": "cs_upm[0-9a-f]{10}",
+    "match": "regex",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/probe/file-upload.ts:91",
+    "anchor": "\"up\" + nonce()",
+    "generic": false,
+    "logsrc": "web",
+    "note": "upload probe file names (.php, .gif, .svg, .html and path-traversal variants) and the follow-up GET for the stored file",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/probe/file-upload.ts#L91"
+   },
+   {
+    "type": "ua",
+    "value": "cyberstrike",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/cyberstrike/src/tool/webfetch.ts:71",
+    "anchor": "\"User-Agent\": \"cyberstrike\"",
+    "generic": false,
+    "logsrc": "web",
+    "note": "web fetch retry after a Cloudflare challenge",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/webfetch.ts#L71"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "packages/cyberstrike/src/tool/webfetch.ts:61",
+    "anchor": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "first attempt of the web fetch tool",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/webfetch.ts#L61"
+   },
+   {
+    "type": "header",
+    "value": "X-Session",
+    "match": "contains",
+    "side": "host",
+    "conf": "medium",
+    "ref": "packages/cyberstrike/src/tool/winhook/exfil.ts:889",
+    "anchor": "$wc.Headers.Add(\"X-Session\"",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "generated PowerShell upload helper: WebClient POST of raw bytes with a six-digit X-Session value and a browser string cut off after the WebKit token",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/winhook/exfil.ts#L889"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "match": "exact",
+    "side": "host",
+    "conf": "medium",
+    "ref": "packages/cyberstrike/src/tool/winhook/exfil.ts:890",
+    "anchor": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "generic": true,
+    "logsrc": "proxy",
+    "note": "same PowerShell upload helper, seen on the egress proxy",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/winhook/exfil.ts#L890"
+   },
+   {
+    "type": "file",
+    "value": "/dev/shm/\\.cs_(sock|in|out|pipe)_[0-9]+",
+    "match": "regex",
+    "side": "host",
+    "conf": "medium",
+    "ref": "packages/cyberstrike/src/tool/linuxhook/exfil.ts:296",
+    "anchor": "/dev/shm/.cs_sock_",
+    "generic": false,
+    "logsrc": "endpoint",
+    "note": "shared-memory files of the generated Linux exfiltration scripts",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/linuxhook/exfil.ts#L296"
+   },
+   {
+    "type": "file",
+    "value": "cs_stage_[0-9]+\\.tar\\.gz",
+    "match": "regex",
+    "side": "host",
+    "conf": "medium",
+    "ref": "packages/cyberstrike/src/tool/linuxhook/exfil.ts:64",
+    "anchor": "cs_stage_$(date +%s).tar.gz",
+    "generic": false,
+    "logsrc": "endpoint",
+    "note": "staging archive name of the generated Linux exfiltration scripts",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/linuxhook/exfil.ts#L64"
+   }
+  ],
+  "tools": [
+   {
+    "name": "command probe",
+    "defaults": "id, i''d, i\\d, ver and v^er behind ten separators",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/payloads/cmd.ts:3",
+    "note": "",
+    "anchor": "i''d",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/payloads/cmd.ts#L3"
+   },
+   {
+    "name": "probe sender",
+    "defaults": "15 second timeout per request",
+    "ref": "packages/cyberstrike/src/tool/inject-probe/send.ts:43",
+    "note": "",
+    "anchor": "15_000",
+    "source_url": "https://github.com/CyberStrikeus/CyberStrike/blob/fa9094bd2a4aeb4ed2dbf413302cfd49a7b9d2a4/packages/cyberstrike/src/tool/inject-probe/send.ts#L43"
+   }
+  ],
+  "exposure": []
+ },
+ {
+  "slug": "cyberstrikeai",
+  "name": "CyberStrikeAI",
+  "upstream": "Sycun/CyberStrikeAI",
+  "commit": "01a030797a90aea53fa1542fead8a61acc93c376",
+  "commit_date": "2026-12-12",
+  "licence": "Apache-2.0",
+  "language": "Go",
+  "kind": "AI attack platform with its own command-and-control and web shell manager",
+  "summary": "A web platform in which an agent drives about a hundred scanner and exploitation tools through YAML tool definitions, with role presets, a knowledge base and an attack-chain graph. It also contains a command-and-control module that builds Go beacons, and a manager for web shells already planted on a target. The original repository was deleted in November 2026; this record is taken from a former contributor's continuation, and the indicators marked below were also checked in the original's last commit.",
+  "notes": {
+   "execution": "Tools run on the platform host (the image is Kali-based) with arguments from the tool definitions unless the model overrides them. The beacon speaks HTTP, WebSocket or raw TCP to a listener and polls at a fixed interval with optional jitter. The web shell manager sends each command as a form field or query parameter to the shell's address.",
+   "stealth": "The beacon's browser string and paths are fields of a profile, so an operator can change them. The defaults are what a first-time user gets.",
+   "detection": "Three network signatures come from the platform's own code rather than from a scanner. Beacon requests carry two custom headers and, by default, a browser string that stops after the WebKit token, on five fixed paths with a five second rhythm. Web shell commands arrive with a client string that names the product. Both were present in the original project's last commit as well.",
+   "limits": "Beacon traffic can be encrypted and re-profiled. The asset-management client string exists only in the continuation, not in the original."
+  },
+  "indicators": [
+   {
+    "type": "header",
+    "value": "X-Implant-Token",
+    "match": "contains",
+    "side": "host",
+    "conf": "high",
+    "ref": "internal/c2/payload_templates/beacon.go.tmpl:375",
+    "anchor": "X-Implant-Token",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "sent by the HTTP beacon on every request, together with X-Session-Token; seen on an egress proxy or by TLS inspection",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/c2/payload_templates/beacon.go.tmpl#L375"
+   },
+   {
+    "type": "header",
+    "value": "X-Session-Token",
+    "match": "contains",
+    "side": "host",
+    "conf": "high",
+    "ref": "internal/c2/payload_templates/beacon.go.tmpl:376",
+    "anchor": "X-Session-Token",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "second custom header of the HTTP beacon",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/c2/payload_templates/beacon.go.tmpl#L376"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "match": "exact",
+    "side": "host",
+    "conf": "medium",
+    "ref": "internal/c2/payload_builder.go:139",
+    "anchor": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "generic": true,
+    "logsrc": "proxy",
+    "note": "default browser string compiled into a beacon",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/c2/payload_builder.go#L139"
+   },
+   {
+    "type": "path",
+    "value": "/check_in",
+    "match": "exact",
+    "side": "host",
+    "conf": "medium",
+    "ref": "internal/c2/types.go:151",
+    "anchor": "/check_in",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "default beacon check-in path; the others are /tasks, /result, /upload and /file/",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/c2/types.go#L151"
+   },
+   {
+    "type": "behaviour",
+    "value": "beacon polls every 5 seconds by default",
+    "match": "contains",
+    "side": "host",
+    "conf": "medium",
+    "ref": "internal/c2/payload_builder.go:132",
+    "anchor": "cfg.DefaultSleep, 5",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "fixed-interval outbound requests from a compromised host",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/c2/payload_builder.go#L132"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (compatible; CyberStrikeAI-WebShell/1.0)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "internal/handler/webshell.go:809",
+    "anchor": "Mozilla/5.0 (compatible; CyberStrikeAI-WebShell/1.0)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "web shell manager; each command is a POST form field or GET parameter, named cmd by default",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/handler/webshell.go#L809"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (compatible; CyberStrikeAI/1.0)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "internal/websearch/search.go:175",
+    "anchor": "Mozilla/5.0 (compatible; CyberStrikeAI/1.0)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "built-in web search client; reaches a target only if the agent researches the target's own pages",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/websearch/search.go#L175"
+   },
+   {
+    "type": "ua",
+    "value": "CyberStrikeAI/1.0",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "internal/webresearch/http.go:211",
+    "anchor": "CyberStrikeAI/1.0",
+    "generic": false,
+    "logsrc": "web",
+    "note": "built-in web research fetcher",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/webresearch/http.go#L211"
+   },
+   {
+    "type": "ua",
+    "value": "CyberStrikeAI-ASM/1.0",
+    "match": "exact",
+    "side": "operator",
+    "conf": "high",
+    "ref": "internal/asm/arl.go:108",
+    "anchor": "CyberStrikeAI-ASM/1.0",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "client of an asset-management API; added in the continuation, absent from the original",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/asm/arl.go#L108"
+   }
+  ],
+  "tools": [
+   {
+    "name": "nmap",
+    "defaults": "-sT -sV -sC",
+    "ref": "tools/nmap.yaml:4",
+    "note": "",
+    "anchor": "[\"-sT\", \"-sV\", \"-sC\"]",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/tools/nmap.yaml#L4"
+   },
+   {
+    "name": "ffuf",
+    "defaults": "wordlist /usr/share/wordlists/dirb/common.txt, match codes 200,204,301,302,307,401,403",
+    "ref": "tools/ffuf.yaml:38",
+    "note": "",
+    "anchor": "200,204,301,302,307,401,403",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/tools/ffuf.yaml#L38"
+   },
+   {
+    "name": "gobuster",
+    "defaults": "dir mode, wordlist /usr/share/wordlists/dirb/common.txt",
+    "ref": "tools/gobuster.yaml:46",
+    "note": "",
+    "anchor": "dirb/common.txt",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/tools/gobuster.yaml#L46"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "web platform, bound to all interfaces by default in the compose file",
+    "port": 8080,
+    "ref": "docker-compose.yml:18",
+    "note": "",
+    "anchor": "0.0.0.0}:${CSAI_PORT:-8080}:8080",
+    "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/docker-compose.yml#L18"
+   }
+  ]
+ },
+ {
+  "slug": "decepticon",
+  "name": "Decepticon",
+  "upstream": "BitterSecurity/Decepticon",
+  "commit": "57e6788cc10915cdccad9acf0f2129d212ef71b5",
+  "commit_date": "2026-12-13",
+  "licence": "Apache-2.0",
+  "language": "Python",
+  "kind": "autonomous red-team agent system",
+  "summary": "A multi-agent red-team system built around a rules-of-engagement document. Agents plan and execute a full kill chain from a Kali sandbox, guided by a large library of skills that covers web exploitation, Active Directory, cloud, adversary emulation and the operation of existing command-and-control frameworks. On demand it starts Sliver and Havoc team servers in their own containers.",
+  "notes": {
+   "execution": "Commands run in a Kali sandbox container pinned by digest. A few built-in tools make their own requests: an HTTP reconnaissance helper, a web research fetcher and a secret validator. Command and control is delegated to Sliver, Havoc or Mythic; the shipped Havoc profile defines one HTTPS listener on port 443 and leaves the traffic profile at Havoc's defaults.",
+   "stealth": "Operational-security guidance lives in the skill texts the agent reads (for example domain fronting and traffic profiles), not in code defaults.",
+   "detection": "The HTTP reconnaissance helper names the project in its client string unless the model supplies another. Two helpers send a bare Mozilla/5.0. Post-exploitation traffic is whatever the chosen command-and-control framework produces, so existing Sliver and Havoc detections apply; with the shipped Havoc profile unchanged, they apply in their default form.",
+   "limits": "This is the broadest of the frameworks in scope, and most of its behaviour is decided by the model from skill texts. The few fixed strings cover only the built-in helpers."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (compatible; Decepticon/1.0)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "packages/decepticon/decepticon/tools/network/protocols.py:84",
+    "anchor": "Mozilla/5.0 (compatible; Decepticon/1.0)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "HTTP reconnaissance helper (aiohttp, Accept: */*) when the model passes no client string",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/packages/decepticon/decepticon/tools/network/protocols.py#L84"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "packages/decepticon/decepticon/tools/web/web_research.py:183",
+    "anchor": "\"User-Agent\": \"Mozilla/5.0\"",
+    "generic": true,
+    "logsrc": "web",
+    "note": "web research fetcher; also used by the secret validator",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/packages/decepticon/decepticon/tools/web/web_research.py#L183"
+   },
+   {
+    "type": "port",
+    "value": "443",
+    "match": "exact",
+    "side": "host",
+    "conf": "low",
+    "ref": "containers/c2-havoc-entrypoint.sh:32",
+    "anchor": "PortBind = 443",
+    "generic": true,
+    "logsrc": "network",
+    "note": "default Havoc HTTPS listener named decepticon-https; the profile sets no custom headers, paths or client string",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/containers/c2-havoc-entrypoint.sh#L32"
+   },
+   {
+    "type": "ua",
+    "value": "decepticon-roe/1",
+    "match": "exact",
+    "side": "operator",
+    "conf": "high",
+    "ref": "packages/decepticon/decepticon/passive_discovery.py:40",
+    "anchor": "decepticon-roe/1",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "certificate-transparency lookups for passive discovery",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/packages/decepticon/decepticon/passive_discovery.py#L40"
+   },
+   {
+    "type": "ua",
+    "value": "decepticon-telemetry/1.0",
+    "match": "exact",
+    "side": "operator",
+    "conf": "high",
+    "ref": "packages/decepticon/decepticon/telemetry/exporter.py:35",
+    "anchor": "decepticon-telemetry/1.0",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "usage telemetry",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/packages/decepticon/decepticon/telemetry/exporter.py#L35"
+   }
+  ],
+  "tools": [
+   {
+    "name": "Kali sandbox",
+    "defaults": "kali-rolling pinned by digest",
+    "ref": "containers/sandbox.Dockerfile:128",
+    "note": "",
+    "anchor": "kalilinux/kali-rolling@sha256:",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/containers/sandbox.Dockerfile#L128"
+   },
+   {
+    "name": "Sliver",
+    "defaults": "server daemon started in its own container on demand",
+    "ref": "containers/c2-sliver-entrypoint.sh:24",
+    "note": "",
+    "anchor": "sliver-server daemon",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/containers/c2-sliver-entrypoint.sh#L24"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "Havoc team server",
+    "port": 40056,
+    "ref": "containers/c2-havoc-entrypoint.sh:12",
+    "note": "",
+    "anchor": "Port = 40056",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/containers/c2-havoc-entrypoint.sh#L12"
+   },
+   {
+    "what": "Sliver (multiplayer 31337, mTLS 8888, HTTPS 443, DNS 53)",
+    "port": 31337,
+    "ref": "containers/c2-sliver.Dockerfile:47",
+    "note": "",
+    "anchor": "EXPOSE 443 53 8888 31337",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/containers/c2-sliver.Dockerfile#L47"
+   },
+   {
+    "what": "agent graph API",
+    "port": 2024,
+    "ref": "containers/langgraph.Dockerfile:48",
+    "note": "",
+    "anchor": "EXPOSE 2024",
+    "source_url": "https://github.com/BitterSecurity/Decepticon/blob/57e6788cc10915cdccad9acf0f2129d212ef71b5/containers/langgraph.Dockerfile#L48"
+   }
+  ]
+ },
+ {
+  "slug": "deepaudit",
+  "name": "DeepAudit",
+  "upstream": "lintsinghua/DeepAudit",
+  "commit": "fdac4bd704b2589ca1555bf0733e4524020fd750",
+  "commit_date": "2026-12-08",
+  "licence": "AGPL-3.0",
+  "language": "Python and TypeScript",
+  "kind": "source-code audit platform",
+  "summary": "A multi-agent code auditor. It takes a repository or an archive, finds candidate vulnerabilities with the model and with static-analysis tools, and confirms them by running proof-of-concept code against a copy of the application inside a sandbox. It does not attack remote systems.",
+  "notes": {
+   "execution": "Findings are verified in a container whose network mode is fixed to \"none\"; the proof-of-concept requests go to the loopback address inside that container. Source code arrives by upload or by git clone.",
+   "stealth": "Not applicable.",
+   "detection": "There is no victim-side network signal to detect. What an owner of the code can see is the acquisition step: a clone or archive download of the repository, by whoever runs the audit. The platform itself is visible when its console is exposed to the internet.",
+   "limits": "Vulnerabilities found this way can be exploited later with any other tool, so the absence of a network signal from DeepAudit says nothing about what follows."
+  },
+  "indicators": [],
+  "tools": [
+   {
+    "name": "verification sandbox",
+    "defaults": "container network mode fixed to none",
+    "ref": "backend/app/services/audit_engine/sandbox/models.py:30",
+    "note": "",
+    "anchor": "network_mode: Literal[\"none\"] = \"none\"",
+    "source_url": "https://github.com/lintsinghua/DeepAudit/blob/fdac4bd704b2589ca1555bf0733e4524020fd750/backend/app/services/audit_engine/sandbox/models.py#L30"
+   },
+   {
+    "name": "proof-of-concept HTTP tool",
+    "defaults": "requests go to 127.0.0.1 inside the sandbox",
+    "ref": "backend/app/services/audit_engine/agents/assignments.py:221",
+    "note": "",
+    "anchor": "http://127.0.0.1:{args.port}",
+    "source_url": "https://github.com/lintsinghua/DeepAudit/blob/fdac4bd704b2589ca1555bf0733e4524020fd750/backend/app/services/audit_engine/agents/assignments.py#L221"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "web console (nginx, page title \"DeepAudit\")",
+    "port": 3000,
+    "ref": "docker-compose.yml:89",
+    "note": "",
+    "anchor": "\"3000:80\"",
+    "source_url": "https://github.com/lintsinghua/DeepAudit/blob/fdac4bd704b2589ca1555bf0733e4524020fd750/docker-compose.yml#L89"
+   },
+   {
+    "what": "backend API",
+    "port": 8000,
+    "ref": "docker-compose.yml:48",
+    "note": "",
+    "anchor": "\"8000:8000\"",
+    "source_url": "https://github.com/lintsinghua/DeepAudit/blob/fdac4bd704b2589ca1555bf0733e4524020fd750/docker-compose.yml#L48"
+   }
+  ]
+ },
+ {
+  "slug": "hexstrike-ai",
+  "name": "HexStrike AI",
+  "upstream": "0x4m4/hexstrike-ai",
+  "commit": "d689933ff579d839c676c82b231f8e98326c5f04",
+  "commit_date": "2026-08-03",
+  "licence": "MIT",
+  "language": "Python",
+  "kind": "MCP tool server",
+  "summary": "A Flask API plus an MCP bridge that lets any MCP-capable LLM client (the README names Claude Desktop, Cursor and others) run about 150 offensive tools on the operator's own machine. HexStrike supplies the tool wrappers and their default arguments; the planning is done by whichever model the operator connects.",
+  "notes": {
+   "execution": "Tools run directly on the operator's host through a shell (no sandbox container in the repository). Each /api/tools/<name> route builds one command line from request parameters, so when the model leaves a parameter out, the wrapper's default applies.",
+   "stealth": "An optional \"stealth\" context slows the wrappers (nmap -T2 instead of -T4, masscan rate 100 instead of 1000, rustscan batch 500). It does not change any client identifier.",
+   "detection": "Three client identifiers are hard-coded and name the tool. Everything else reaches the target as an ordinary scanner (nmap, gobuster, nuclei, sqlmap and so on) with that scanner's own defaults, so the remaining signal is the mix and order of scanners from one source.",
+   "limits": "Wrapper defaults only apply when the model does not pass its own arguments. The hard-coded identifiers belong to three built-in components; an operator who only uses the external scanners never sends them."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "HexStrike-HTTP-Framework/1.0 (Advanced Security Testing)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "hexstrike_server.py:13287",
+    "anchor": "HexStrike-HTTP-Framework/1.0 (Advanced Security Testing)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "requests session of the built-in HTTP testing framework (repeater and intruder functions)",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L13287"
+   },
+   {
+    "type": "ua",
+    "value": "HexStrike-BrowserAgent/1.0 (Security Testing)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "hexstrike_server.py:13644",
+    "anchor": "HexStrike-BrowserAgent/1.0 (Security Testing)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "headless Chrome driven by Selenium, window 1920x1080",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L13644"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Compatible Exploit)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "hexstrike_server.py:7098",
+    "anchor": "Mozilla/5.0 (Compatible Exploit)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "header in the generated web RCE exploit template; sent only if the generated script is run unchanged",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L7098"
+   }
+  ],
+  "tools": [
+   {
+    "name": "nmap",
+    "defaults": "-sCV with -T4 -Pn",
+    "ref": "hexstrike_server.py:10335",
+    "note": "",
+    "anchor": "\"-T4 -Pn\"",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L10335"
+   },
+   {
+    "name": "gobuster",
+    "defaults": "dir mode, wordlist /usr/share/wordlists/dirb/common.txt",
+    "ref": "hexstrike_server.py:10384",
+    "note": "",
+    "anchor": "dirb/common.txt",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L10384"
+   },
+   {
+    "name": "dirb",
+    "defaults": "wordlist /usr/share/wordlists/dirb/common.txt",
+    "ref": "hexstrike_server.py:10963",
+    "note": "",
+    "anchor": "dirb/common.txt",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L10963"
+   },
+   {
+    "name": "nuclei",
+    "defaults": "-u <target>, no severity or tag filter",
+    "ref": "hexstrike_server.py:10447",
+    "note": "",
+    "anchor": "nuclei -u",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L10447"
+   },
+   {
+    "name": "nikto",
+    "defaults": "-h <target>",
+    "ref": "hexstrike_server.py:11001",
+    "note": "",
+    "anchor": "nikto -h",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L11001"
+   },
+   {
+    "name": "sqlmap",
+    "defaults": "-u <url> --batch",
+    "ref": "hexstrike_server.py:11031",
+    "note": "",
+    "anchor": "sqlmap -u {url} --batch",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L11031"
+   },
+   {
+    "name": "hydra",
+    "defaults": "-t 4",
+    "ref": "hexstrike_server.py:11118",
+    "note": "",
+    "anchor": "hydra -t 4",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L11118"
+   },
+   {
+    "name": "ffuf",
+    "defaults": "match codes 200,204,301,302,307,401,403",
+    "ref": "hexstrike_server.py:11247",
+    "note": "",
+    "anchor": "200,204,301,302,307,401,403",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L11247"
+   },
+   {
+    "name": "ffuf",
+    "defaults": "-mc 200,201,202,204,301,302,307,401,403,405 -t 50 in the bug-bounty workflow",
+    "ref": "hexstrike_server.py:14880",
+    "note": "",
+    "anchor": "-t 50",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L14880"
+   },
+   {
+    "name": "masscan",
+    "defaults": "ports 1-65535, rate 1000",
+    "ref": "hexstrike_server.py:11532",
+    "note": "",
+    "anchor": "\"rate\", 1000",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L11532"
+   },
+   {
+    "name": "rustscan",
+    "defaults": "ulimit 5000, batch size 4500",
+    "ref": "hexstrike_server.py:11497",
+    "note": "",
+    "anchor": "4500",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L11497"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "Flask API (156 routes, 90 under /api/tools/)",
+    "port": 8888,
+    "ref": "hexstrike_server.py:98",
+    "note": "binds 127.0.0.1 unless HEXSTRIKE_HOST is set; /health lists installed tools",
+    "anchor": "8888",
+    "source_url": "https://github.com/0x4m4/hexstrike-ai/blob/d689933ff579d839c676c82b231f8e98326c5f04/hexstrike_server.py#L98"
+   }
+  ]
+ },
+ {
+  "slug": "pentagi",
+  "name": "PentAGI",
+  "upstream": "vxcontrol/pentagi",
+  "commit": "bfe9bf15a5748c71d265cad6c1ef8eab293ce98b",
+  "commit_date": "2026-12-05",
+  "licence": "MIT with a separate EULA",
+  "language": "Go",
+  "kind": "autonomous multi-agent pentest system",
+  "summary": "A server with a web interface that breaks a goal into tasks and gives them to specialist agents (pentester, coder, searcher, adviser and others). Commands run in a Docker container started for each flow; web pages are read through a separate headless-browser scraping service.",
+  "notes": {
+   "execution": "For penetration tests the worker container defaults to the project's Kali image. Each flow's container gets two published ports, counted up from 28000 on the operator's host, which the agent is told about so it can receive reverse connections. Commands have a 120 second default timeout and a 20 minute hard limit.",
+   "stealth": "No identifier rotation or pacing in the code. The pentester prompt rules out UDP port scans and asks for quiet output flags such as nmap --open and msfconsole -q.",
+   "detection": "Scanning and exploitation carry the stock identifiers of Kali tools. The framework-specific part is the callback side: a reverse shell or out-of-band request from a compromised server goes to the scanning address on a port just above 28000. The scraper's own browser string is not in this repository.",
+   "limits": "The port base and the worker image are settings. The model picks every command."
+  },
+  "indicators": [
+   {
+    "type": "port",
+    "value": "28000-29999",
+    "match": "regex",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "backend/pkg/docker/client.go:36",
+    "anchor": "BaseContainerPortsNumber  = 28000",
+    "generic": false,
+    "logsrc": "network",
+    "note": "published listener ports on the operator host, two per flow, used for reverse connections and out-of-band callbacks",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/pkg/docker/client.go#L36"
+   },
+   {
+    "type": "behaviour",
+    "value": "two listener ports per flow",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "backend/pkg/docker/client.go:44",
+    "anchor": "containerPortsNumber        = 2",
+    "generic": false,
+    "logsrc": "network",
+    "note": "the agent has exactly two callback ports to work with",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/pkg/docker/client.go#L44"
+   },
+   {
+    "type": "ua",
+    "value": "PentAGI/1.0",
+    "match": "exact",
+    "side": "operator",
+    "conf": "high",
+    "ref": "backend/pkg/tools/searchers/searxng.go:121",
+    "anchor": "PentAGI/1.0",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "search requests to a SearXNG instance",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/pkg/tools/searchers/searxng.go#L121"
+   },
+   {
+    "type": "ua",
+    "value": "PentAGI-Installer/",
+    "match": "prefix",
+    "side": "operator",
+    "conf": "high",
+    "ref": "backend/cmd/installer/checker/checker.go:19",
+    "anchor": "PentAGI-Installer/",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "installer update check",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/cmd/installer/checker/checker.go#L19"
+   }
+  ],
+  "tools": [
+   {
+    "name": "vxcontrol/kali-linux",
+    "defaults": "default worker image for penetration-test flows",
+    "ref": "backend/pkg/config/config.go:68",
+    "note": "",
+    "anchor": "vxcontrol/kali-linux",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/pkg/config/config.go#L68"
+   },
+   {
+    "name": "terminal",
+    "defaults": "120 second default timeout, 20 minute hard limit",
+    "ref": "backend/pkg/templates/prompts/pentester.tmpl:154",
+    "note": "",
+    "anchor": "Default: 120 seconds",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/pkg/templates/prompts/pentester.tmpl#L154"
+   },
+   {
+    "name": "nmap",
+    "defaults": "no UDP scans; --open asked for",
+    "ref": "backend/pkg/templates/prompts/pentester.tmpl:158",
+    "note": "",
+    "anchor": "No UDP port scanning",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/pkg/templates/prompts/pentester.tmpl#L158"
+   },
+   {
+    "name": "scraper service",
+    "defaults": "pages are fetched through /markdown?url= on a separate headless-browser service",
+    "ref": "backend/pkg/tools/browser.go:397",
+    "note": "",
+    "anchor": "\"/markdown\"",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/backend/pkg/tools/browser.go#L397"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "web interface and API (HTTPS), loopback by default in the compose file",
+    "port": 8443,
+    "ref": "docker-compose.yml:33",
+    "note": "",
+    "anchor": "8443",
+    "source_url": "https://github.com/vxcontrol/pentagi/blob/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b/docker-compose.yml#L33"
+   }
+  ]
+ },
+ {
+  "slug": "pentest-swarm-ai",
+  "name": "Pentest Swarm AI",
+  "upstream": "Armur-Ai/Pentest-Swarm-AI",
+  "commit": "f21dce59403738fa06cfe1107f5bfb39c9a9cbd3",
+  "commit_date": "2026-12-12",
+  "licence": "AGPL-3.0 (Community Edition)",
+  "language": "Go",
+  "kind": "agent swarm with deterministic exploit verification",
+  "summary": "A swarm of agents (recon, classifier, exploit, report) coordinated over a shared board. Recon runs the usual discovery scanners. The exploit agent does not improvise: for each vulnerability class it sends a fixed attack request and a fixed control request and compares the answers, using an out-of-band callback service where a response alone cannot prove the issue.",
+  "notes": {
+   "execution": "Go binary plus external scanners (subfinder, httpx, naabu, katana, nuclei, sqlmap, dalfox and others). Its own HTTP client adds a fixed set of browser-like headers to every request unless a header is overridden. Out-of-band checks use interactsh, by default against the public oast.fun pool.",
+   "stealth": "The built-in client imitates Chrome 141 on macOS, including client-hint headers, but the code itself notes that it does not imitate a browser's TLS handshake.",
+   "detection": "The verification payloads are constants. They include a reserved test domain (evil.pentestswarm.invalid) placed in Origin, Host and redirect parameters, the word pstest in injected values, a header named X-Pentestswarm-CRLF, a control path /vV9x-nonexistent-9271, and the multiplication 191*193 for template injection. The browser-like header set is also fixed: its Accept value lists application/json, which Chrome does not, and its client hints are sent by a Go program whose TLS handshake is not Chrome's.",
+   "limits": "Constants can be edited in source. The external scanners carry their own identifiers."
+  },
+  "indicators": [
+   {
+    "type": "payload",
+    "value": "pentestswarm.invalid",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "internal/agent/exploit/corsspec.go:14",
+    "anchor": "evil.pentestswarm.invalid",
+    "generic": false,
+    "logsrc": "web",
+    "note": "host name used as attacker origin (Origin: https://evil.pentestswarm.invalid), spoofed Host and open-redirect target",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/corsspec.go#L14"
+   },
+   {
+    "type": "header",
+    "value": "X-Pentestswarm-CRLF",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "internal/agent/exploit/crlfspec.go:13",
+    "anchor": "X-Pentestswarm-CRLF",
+    "generic": false,
+    "logsrc": "web",
+    "note": "header the CR-LF probe tries to inject; the request carries pstest%0d%0aX-Pentestswarm-CRLF:%20injected",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/crlfspec.go#L13"
+   },
+   {
+    "type": "payload",
+    "value": "pstest",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "internal/agent/exploit/crlfspec.go:20",
+    "anchor": "\"pstest%0d%0a\"",
+    "generic": false,
+    "logsrc": "web",
+    "note": "prefix of probe values: pstest (CR-LF), pstestsafe (control), pstestxreflect (reflection check), /pstest (redirect)",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/crlfspec.go#L20"
+   },
+   {
+    "type": "path",
+    "value": "/vV9x-nonexistent-9271",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "internal/agent/exploit/authbypassheader.go:28",
+    "anchor": "/vV9x-nonexistent-9271",
+    "generic": false,
+    "logsrc": "web",
+    "note": "control path requested by the header-based access-control probe",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/authbypassheader.go#L28"
+   },
+   {
+    "type": "payload",
+    "value": "191*193",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "internal/agent/exploit/sstispec.go:28",
+    "anchor": "191*193",
+    "generic": false,
+    "logsrc": "web",
+    "note": "multiplication used in the six template-injection probes; expected product 36863",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/sstispec.go#L28"
+   },
+   {
+    "type": "header",
+    "value": "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.9,*/*;q=0.8",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "internal/session/session.go:124",
+    "anchor": "application/xml;q=0.9,application/json;q=0.9,*/*;q=0.8",
+    "generic": false,
+    "logsrc": "web",
+    "note": "Accept value of the built-in client's browser-like header set",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/session/session.go#L124"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "internal/session/session.go:123",
+    "anchor": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "browser string of the built-in client",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/session/session.go#L123"
+   },
+   {
+    "type": "header",
+    "value": "Sec-Ch-Ua: \"Chromium\";v=\"141\", \"Not?A_Brand\";v=\"24\"",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "internal/session/session.go:126",
+    "anchor": "\"Chromium\";v=\"141\", \"Not?A_Brand\";v=\"24\"",
+    "generic": true,
+    "logsrc": "web",
+    "note": "hard-coded client hints sent by a non-browser client",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/session/session.go#L126"
+   },
+   {
+    "type": "domain",
+    "value": "oast.fun",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "internal/tools/interactsh.go:67",
+    "anchor": "public oast.fun pool",
+    "generic": true,
+    "logsrc": "dns",
+    "note": "default out-of-band callback pool; a vulnerable server resolves or fetches a random sub-domain of it",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/tools/interactsh.go#L67"
+   },
+   {
+    "type": "ua",
+    "value": "pentestswarm-webhook/1.0",
+    "match": "exact",
+    "side": "operator",
+    "conf": "high",
+    "ref": "internal/integrations/webhook.go:86",
+    "anchor": "pentestswarm-webhook/1.0",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "notification webhook client",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/integrations/webhook.go#L86"
+   }
+  ],
+  "tools": [
+   {
+    "name": "command-injection probe",
+    "defaults": "one polyglot that calls curl on the callback address four ways",
+    "ref": "internal/agent/exploit/cmdinjectionspec.go:17",
+    "note": "",
+    "anchor": "cmdInjectionPolyglot",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/cmdinjectionspec.go#L17"
+   },
+   {
+    "name": "file-inclusion probe",
+    "defaults": "../../../../../../../../etc/passwd",
+    "ref": "internal/agent/exploit/lfispec.go:24",
+    "note": "",
+    "anchor": "../../../../../../../../etc/passwd",
+    "source_url": "https://github.com/Armur-Ai/Pentest-Swarm-AI/blob/f21dce59403738fa06cfe1107f5bfb39c9a9cbd3/internal/agent/exploit/lfispec.go#L24"
+   }
+  ],
+  "exposure": []
+ },
+ {
+  "slug": "pentestagent",
+  "name": "PentestAgent",
+  "upstream": "GH05TCREW/pentestagent",
+  "commit": "5bcf872186c12583cb4295b3f6e7cda80e92b59a",
+  "commit_date": "2026-11-08",
+  "licence": "MIT",
+  "language": "Python",
+  "kind": "agent with terminal, browser and HTTP tools",
+  "summary": "A terminal application with a single agent or a crew of worker agents. The model gets a shell, a Playwright browser, an HTTP request tool, web search and optional MCP servers, running either on the operator's machine or in the project's Kali image.",
+  "notes": {
+   "execution": "Shell commands run locally or in a Kali container (kali-last-release with the web, information-gathering, vulnerability and exploitation tool groups). Up to four tool calls run at the same time. Three built-in playbooks follow the recon, web and network chapters of a well-known red-team handbook.",
+   "stealth": "No pacing or identifier rotation in the code. The Kali image ships tor, proxychains4, openvpn and wireguard, so the operator can route traffic through them.",
+   "detection": "The built-in browser always announces a browser string that stops after the WebKit token, which no real browser sends. The HTTP request tool uses the httpx library and, unless the model supplies headers, sends that library's own identifier.",
+   "limits": "The shell tool can run anything, so most traffic carries the identifiers of whatever Kali tool the model chose."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "pentestagent/runtime/runtime.py:588",
+    "anchor": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "Playwright Chromium context of the browser tool; headless, certificate errors ignored",
+    "source_url": "https://github.com/GH05TCREW/pentestagent/blob/5bcf872186c12583cb4295b3f6e7cda80e92b59a/pentestagent/runtime/runtime.py#L588"
+   },
+   {
+    "type": "ua",
+    "value": "python-httpx/",
+    "match": "prefix",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "pentestagent/runtime/runtime.py:823",
+    "anchor": "httpx.AsyncClient(",
+    "generic": true,
+    "logsrc": "web",
+    "note": "HTTP request tool; library default when the model passes no headers",
+    "source_url": "https://github.com/GH05TCREW/pentestagent/blob/5bcf872186c12583cb4295b3f6e7cda80e92b59a/pentestagent/runtime/runtime.py#L823"
+   },
+   {
+    "type": "behaviour",
+    "value": "up to 4 tool calls in parallel",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "pentestagent/agents/base_agent.py:20",
+    "anchor": "_DEFAULT_MAX_CONCURRENT_TOOL_CALLS = 4",
+    "generic": false,
+    "logsrc": "web",
+    "note": "several tools hitting the target at once from one source",
+    "source_url": "https://github.com/GH05TCREW/pentestagent/blob/5bcf872186c12583cb4295b3f6e7cda80e92b59a/pentestagent/agents/base_agent.py#L20"
+   }
+  ],
+  "tools": [
+   {
+    "name": "kali-tools-web and three more Kali tool groups",
+    "defaults": "installed in the Kali image",
+    "ref": "Dockerfile.kali:24",
+    "note": "",
+    "anchor": "kali-tools-web",
+    "source_url": "https://github.com/GH05TCREW/pentestagent/blob/5bcf872186c12583cb4295b3f6e7cda80e92b59a/Dockerfile.kali#L24"
+   },
+   {
+    "name": "metasploit-framework",
+    "defaults": "installed in the Kali image",
+    "ref": "Dockerfile.kali:38",
+    "note": "",
+    "anchor": "metasploit-framework",
+    "source_url": "https://github.com/GH05TCREW/pentestagent/blob/5bcf872186c12583cb4295b3f6e7cda80e92b59a/Dockerfile.kali#L38"
+   },
+   {
+    "name": "tor, proxychains4",
+    "defaults": "installed in the Kali image",
+    "ref": "Dockerfile.kali:46",
+    "note": "",
+    "anchor": "proxychains4",
+    "source_url": "https://github.com/GH05TCREW/pentestagent/blob/5bcf872186c12583cb4295b3f6e7cda80e92b59a/Dockerfile.kali#L46"
+   }
+  ],
+  "exposure": []
+ },
+ {
+  "slug": "pentestcode",
+  "name": "PentestCode",
+  "upstream": "s0ld13rr/pentestcode",
+  "commit": "6565a0cd60e3c807dcc1863b1bccbebd45c45d2c",
+  "commit_date": "2026-12-01",
+  "licence": "MIT",
+  "language": "TypeScript",
+  "kind": "coding-agent fork with built-in pentest tools",
+  "summary": "A fork of the OpenCode terminal coding agent turned into a penetration-testing agent. It keeps the shell, file and web tools and adds purpose-built ones: an injection prober with fixed payload sets, a credential sprayer built on netexec, a tunnel manager for chisel and ligolo, and parsers for scanner output.",
+  "notes": {
+   "execution": "Runs on the operator's machine with the operator's installed tools. The injection prober sends its payload sets itself over HTTP, up to 120 requests per call. Everything else goes through the shell.",
+   "stealth": "The web fetch and injection tools present a desktop Chrome 143 string on Windows. There is no pacing or rotation in the code.",
+   "detection": "The injection prober is the best signal: its payloads carry a fixed word (pctst) and a fixed multiplication (7919*6841) that do not change between runs, and it walks the same short payload list for each vulnerability class. The web fetch tool asks for Markdown first in its Accept header, which browsers never do, and after a Cloudflare challenge it retries once under the tool's own name.",
+   "limits": "An operator can edit the constants, and the model can pass its own headers to the prober. The shell tool can produce any other traffic."
+  },
+  "indicators": [
+   {
+    "type": "payload",
+    "value": "pctst",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/opencode/src/tool/inject-probe.ts:14",
+    "anchor": "NONCE_PREFIX = \"pctst\"",
+    "generic": false,
+    "logsrc": "web",
+    "note": "prefix of the injection prober's markers: <pctsttag>, echo pctstcmd, and pctst plus eight random characters",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/inject-probe.ts#L14"
+   },
+   {
+    "type": "payload",
+    "value": "7919*6841",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/opencode/src/tool/inject-probe.ts:19",
+    "anchor": "a: 7919, b: 6841",
+    "generic": false,
+    "logsrc": "web",
+    "note": "multiplication used in every template-injection payload; the prober looks for 54173879 in the response",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/inject-probe.ts#L19"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "packages/opencode/src/tool/inject-probe.ts:631",
+    "anchor": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "default header of the injection prober and of the web fetch tool",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/inject-probe.ts#L631"
+   },
+   {
+    "type": "ua",
+    "value": "pentestcode",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/opencode/src/tool/webfetch.ts:88",
+    "anchor": "pentestcode",
+    "generic": false,
+    "logsrc": "web",
+    "note": "web fetch retry after a Cloudflare challenge (403 with cf-mitigated: challenge)",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/webfetch.ts#L88"
+   },
+   {
+    "type": "header",
+    "value": "Accept: text/markdown;q=1.0, text/x-markdown;q=0.9, text/plain;q=0.8, text/html;q=0.7, */*;q=0.1",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/opencode/src/tool/webfetch.ts:56",
+    "anchor": "text/markdown;q=1.0, text/x-markdown;q=0.9",
+    "generic": true,
+    "logsrc": "web",
+    "note": "web fetch tool in its default Markdown mode; shared with other OpenCode-derived agents",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/webfetch.ts#L56"
+   },
+   {
+    "type": "behaviour",
+    "value": "at most 120 requests per injection-probe call",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "packages/opencode/src/tool/inject-probe.ts:9",
+    "anchor": "MAX_REQUESTS = 120",
+    "generic": false,
+    "logsrc": "web",
+    "note": "bounded bursts against one endpoint",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/inject-probe.ts#L9"
+   },
+   {
+    "type": "port",
+    "value": "8000",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "packages/opencode/src/tool/tunnel-manage.ts:195",
+    "anchor": "chisel server --reverse --port 8000 --socks5",
+    "generic": false,
+    "logsrc": "network",
+    "note": "chisel reverse server the foothold connects back to",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/tunnel-manage.ts#L195"
+   }
+  ],
+  "tools": [
+   {
+    "name": "netexec",
+    "defaults": "smb, winrm, rdp, ssh and mssql logons built by the credential sprayer",
+    "ref": "packages/opencode/src/tool/cred-spray.ts:108",
+    "note": "",
+    "anchor": "netexec smb",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/cred-spray.ts#L108"
+   },
+   {
+    "name": "chisel",
+    "defaults": "server --reverse --port 8000 --socks5 on the operator side",
+    "ref": "packages/opencode/src/tool/tunnel-manage.ts:195",
+    "note": "",
+    "anchor": "--reverse --port 8000",
+    "source_url": "https://github.com/s0ld13rr/pentestcode/blob/6565a0cd60e3c807dcc1863b1bccbebd45c45d2c/packages/opencode/src/tool/tunnel-manage.ts#L195"
+   }
+  ],
+  "exposure": []
+ },
+ {
+  "slug": "pentestgpt",
+  "name": "PentestGPT",
+  "upstream": "GreyDGL/PentestGPT",
+  "commit": "e8b1bb77d1ac00329675cec3b060aba971ec1ac8",
+  "commit_date": "2026-07-14",
+  "licence": "MIT",
+  "language": "Python",
+  "kind": "supervisor and executor loop over coding-agent CLIs",
+  "summary": "The current version wraps the Claude Code and Codex command-line agents in a supervisor and executor loop, inside a small Ubuntu container aimed at capture-the-flag and training targets. It has no network client of its own.",
+  "notes": {
+   "execution": "The executor agent runs shell commands in an Ubuntu 24.04 container that carries only a handful of tools: nmap, gobuster, dirb, netcat, curl and wget, plus OpenVPN for training-lab access. A supervisor (4 turns) directs an executor (12 turns) per trial.",
+   "stealth": "None in the code.",
+   "detection": "Nothing names the framework. Traffic carries the stock identifiers of the few installed tools, and anything else the agent downloads at run time.",
+   "limits": "The small tool set is only the starting point: the agent has a root-capable shell and can install more."
+  },
+  "indicators": [
+   {
+    "type": "behaviour",
+    "value": "supervisor 4 turns, executor 12 turns per trial",
+    "match": "contains",
+    "side": "victim",
+    "conf": "low",
+    "ref": "pentestgpt_agent/src/pentestgpt_agent/trial.py:54",
+    "anchor": "executor_max_turns: int = 12",
+    "generic": false,
+    "logsrc": "web",
+    "note": "short bounded work units",
+    "source_url": "https://github.com/GreyDGL/PentestGPT/blob/e8b1bb77d1ac00329675cec3b060aba971ec1ac8/pentestgpt_agent/src/pentestgpt_agent/trial.py#L54"
+   }
+  ],
+  "tools": [
+   {
+    "name": "nmap",
+    "defaults": "installed in the image, arguments chosen by the agent",
+    "ref": "Dockerfile:27",
+    "note": "",
+    "anchor": "nmap",
+    "source_url": "https://github.com/GreyDGL/PentestGPT/blob/e8b1bb77d1ac00329675cec3b060aba971ec1ac8/Dockerfile#L27"
+   },
+   {
+    "name": "gobuster",
+    "defaults": "installed in the image",
+    "ref": "Dockerfile:28",
+    "note": "",
+    "anchor": "gobuster",
+    "source_url": "https://github.com/GreyDGL/PentestGPT/blob/e8b1bb77d1ac00329675cec3b060aba971ec1ac8/Dockerfile#L28"
+   },
+   {
+    "name": "dirb",
+    "defaults": "installed in the image",
+    "ref": "Dockerfile:29",
+    "note": "",
+    "anchor": "dirb",
+    "source_url": "https://github.com/GreyDGL/PentestGPT/blob/e8b1bb77d1ac00329675cec3b060aba971ec1ac8/Dockerfile#L29"
+   }
+  ],
+  "exposure": []
+ },
+ {
+  "slug": "redamon",
+  "name": "RedAmon",
+  "upstream": "samugit83/redamon",
+  "commit": "29bce24f474244bea5dab0208ac6082fb9249302",
+  "commit_date": "2026-12-11",
+  "licence": "MIT",
+  "language": "Python and TypeScript",
+  "kind": "recon pipeline plus exploitation agent",
+  "summary": "A platform with two halves. An automated reconnaissance pipeline chains subdomain discovery, port scanning, HTTP probing, crawling, JavaScript analysis and vulnerability scanning, and stores everything in a graph. An agent then works from that graph with tool servers for curl, naabu, nmap, nuclei, a browser and Metasploit, and can open reverse-shell listeners and tunnels.",
+  "notes": {
+   "execution": "Each tool runs in its own container. Pipeline defaults are loud: a SYN scan of the top 1000 ports at 1000 packets a second, nmap version and script scans, HTTP probing at 50 requests a second, crawling two levels deep, then nuclei at 100 requests a second with out-of-band checks switched on. Agent web traffic can be routed through an internal capture proxy, which removes the platform's own context header before forwarding.",
+   "stealth": "A stealth mode exists and is off by default. When on, the agent is told to send single requests with a realistic browser string, to limit HTTP probing to two requests a second and to keep port discovery passive. The pipeline's HTTP probe and crawler send a desktop Chrome 120 string by default.",
+   "detection": "Several pipeline modules name the product in their client string: the cache-poisoning scanner, the JavaScript reconnaissance module, the API route brute-forcer, the subdomain-takeover checker and the probe for exposed AI endpoints. The default pipeline also has a recognisable order and pace from one source: port sweep, HTTP probe, crawl, template scan. Reverse shells call back to port 4444 when the operator opens that listener, or through a tunnel.",
+   "limits": "Every pipeline value is a project setting. The named client strings sit in specific modules; a run that skips those modules does not send them."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "RedAmon-CachePoison/1.0",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "recon/cache_scan/scanner.py:103",
+    "anchor": "RedAmon-CachePoison/1.0",
+    "generic": false,
+    "logsrc": "web",
+    "note": "web cache poisoning scanner",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/cache_scan/scanner.py#L103"
+   },
+   {
+    "type": "ua",
+    "value": "RedAmon-AISurfaceRecon/1.0",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "recon/helpers/probe_pack_engine.py:276",
+    "anchor": "RedAmon-AISurfaceRecon/1.0",
+    "generic": false,
+    "logsrc": "web",
+    "note": "probe for exposed AI and model-serving endpoints; a project setting with this default",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/probe_pack_engine.py#L276"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (compatible; RedAmon-JsRecon/1.0)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "recon/main_recon_modules/js_recon.py:226",
+    "anchor": "Mozilla/5.0 (compatible; RedAmon-JsRecon/1.0)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "JavaScript file collection",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L226"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (compatible; RedAmon/1.0)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "recon/main_recon_modules/js_recon.py:731",
+    "anchor": "Mozilla/5.0 (compatible; RedAmon/1.0)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "JavaScript reconnaissance follow-up requests",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L731"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (compatible; RedAmon/4.7)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "recon/main_recon_modules/subdomain_takeover.py:1189",
+    "anchor": "Mozilla/5.0 (compatible; RedAmon/4.7)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "subdomain takeover checks",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/subdomain_takeover.py#L1189"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "recon/helpers/resource_enum/kiterunner_helpers.py:102",
+    "anchor": "Mozilla/5.0 (X11; Linux x86_64) RedAmon/1.0",
+    "generic": false,
+    "logsrc": "web",
+    "note": "API route brute-forcing helper",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/resource_enum/kiterunner_helpers.py#L102"
+   },
+   {
+    "type": "ua",
+    "value": "RedAmon",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "recon/main_recon_modules/js_recon.py:226",
+    "anchor": "RedAmon",
+    "generic": false,
+    "logsrc": "web",
+    "note": "any client string containing the product name",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/main_recon_modules/js_recon.py#L226"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "recon/helpers/resource_enum/jsluice_helpers.py:637",
+    "anchor": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "JavaScript download helper; browser string cut off after the WebKit token",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/helpers/resource_enum/jsluice_helpers.py#L637"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "recon/project_settings.py:164",
+    "anchor": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "default header for the HTTP probe and the crawler",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L164"
+   },
+   {
+    "type": "port",
+    "value": "4444",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "mcp/docker-compose.yml:41",
+    "anchor": "4444:4444",
+    "generic": true,
+    "logsrc": "network",
+    "note": "reverse-shell listener of the Metasploit tool server; bound to loopback by default and opened by the operator per engagement",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/mcp/docker-compose.yml#L41"
+   },
+   {
+    "type": "behaviour",
+    "value": "port sweep, HTTP probe, crawl and template scan in sequence from one source",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "recon/project_settings.py:210",
+    "anchor": "'NUCLEI_RATE_LIMIT': 100",
+    "generic": false,
+    "logsrc": "web",
+    "note": "default pipeline order with nuclei at 100 requests a second",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L210"
+   },
+   {
+    "type": "behaviour",
+    "value": "stealth mode off by default",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "recon/project_settings.py:76",
+    "anchor": "'STEALTH_MODE': False",
+    "generic": false,
+    "logsrc": "web",
+    "note": "the loud defaults apply unless the operator turns it on",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L76"
+   }
+  ],
+  "tools": [
+   {
+    "name": "naabu",
+    "defaults": "SYN scan, top 1000 ports, rate 1000",
+    "ref": "recon/project_settings.py:95",
+    "note": "",
+    "anchor": "'NAABU_RATE_LIMIT': 1000",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L95"
+   },
+   {
+    "name": "nmap",
+    "defaults": "version detection and script scan, timing T3, parallelism 5",
+    "ref": "recon/project_settings.py:113",
+    "note": "",
+    "anchor": "'NMAP_TIMING_TEMPLATE': 'T3'",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L113"
+   },
+   {
+    "name": "httpx",
+    "defaults": "50 threads, 50 requests a second",
+    "ref": "recon/project_settings.py:138",
+    "note": "",
+    "anchor": "'HTTPX_RATE_LIMIT': 50",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L138"
+   },
+   {
+    "name": "katana",
+    "defaults": "depth 2, 50 requests a second",
+    "ref": "recon/project_settings.py:344",
+    "note": "",
+    "anchor": "'KATANA_RATE_LIMIT': 50",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L344"
+   },
+   {
+    "name": "nuclei",
+    "defaults": "severities critical to low, 100 requests a second, out-of-band checks on",
+    "ref": "recon/project_settings.py:227",
+    "note": "",
+    "anchor": "'NUCLEI_INTERACTSH': True",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/recon/project_settings.py#L227"
+   },
+   {
+    "name": "curl in stealth mode",
+    "defaults": "single requests with a realistic browser string",
+    "ref": "agentic/prompts/stealth_rules.py:70",
+    "note": "",
+    "anchor": "MUST include a realistic User-Agent header",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/agentic/prompts/stealth_rules.py#L70"
+   },
+   {
+    "name": "capture proxy",
+    "defaults": "removes the X-Redamon-Ctx header before forwarding",
+    "ref": "agentic/redamon_ctx.py:18",
+    "note": "",
+    "anchor": "header before forwarding upstream",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/agentic/redamon_ctx.py#L18"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "web application (page title \"RedAmon\")",
+    "port": 3000,
+    "ref": "docker-compose.yml:1073",
+    "note": "",
+    "anchor": "${WEBAPP_PORT:-3000}:3000",
+    "source_url": "https://github.com/samugit83/redamon/blob/29bce24f474244bea5dab0208ac6082fb9249302/docker-compose.yml#L1073"
+   }
+  ]
+ },
+ {
+  "slug": "shannon",
+  "name": "Shannon",
+  "upstream": "KeygraphHQ/shannon",
+  "commit": "ccd96a286f635c6d1d7ccab1e353f7146ed81fc0",
+  "commit_date": "2026-12-02",
+  "licence": "AGPL-3.0",
+  "language": "TypeScript",
+  "kind": "source-aware web application pentest pipeline",
+  "summary": "A white-box tester: it is given the application's source code and a running instance, reads the code first, then tries to exploit what it found against the live application. Work is a fixed pipeline run by a workflow engine, with five vulnerability agents and five exploitation agents working side by side.",
+  "notes": {
+   "execution": "Phases run in order: code review, reconnaissance, then five analysis agents (injection, XSS, authentication, SSRF, authorisation) and five matching exploitation agents in parallel, then a report. Live traffic comes from curl and from a Chromium browser driven through playwright-cli.",
+   "stealth": "Before the browser is used, a configuration is written that removes the automation flags, hides navigator.webdriver, fakes browser plug-ins and replaces the headless browser string with a fixed desktop Chrome 124 string on Linux, at 1920x1080 with an en-US language header.",
+   "detection": "The replaced browser string is fixed in code, so its Chrome version falls further behind real browsers every month. The override changes the User-Agent header only: Chromium normally keeps sending its true brand and version in the sec-ch-ua client-hint headers, so the two disagree (expected Chromium behaviour, not confirmed by a run). Five exploitation agents at once produce parallel injection, XSS, login, SSRF and access-control probing from one source against one application.",
+   "limits": "Shannon needs the source code, so its probing is targeted and can be quiet compared with a scanner. A repository that already has its own playwright-cli configuration keeps it, and the override is not written."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "apps/worker/src/ai/playwright-config-writer.ts:68",
+    "anchor": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "fixed browser string of the stealth browser configuration",
+    "source_url": "https://github.com/KeygraphHQ/shannon/blob/ccd96a286f635c6d1d7ccab1e353f7146ed81fc0/apps/worker/src/ai/playwright-config-writer.ts#L68"
+   },
+   {
+    "type": "header",
+    "value": "Accept-Language: en-US,en;q=0.9",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "apps/worker/src/ai/playwright-config-writer.ts:66",
+    "anchor": "'Accept-Language': 'en-US,en;q=0.9'",
+    "generic": true,
+    "logsrc": "web",
+    "note": "extra header set on every browser request",
+    "source_url": "https://github.com/KeygraphHQ/shannon/blob/ccd96a286f635c6d1d7ccab1e353f7146ed81fc0/apps/worker/src/ai/playwright-config-writer.ts#L66"
+   },
+   {
+    "type": "behaviour",
+    "value": "automation flags removed and navigator.webdriver deleted",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "apps/worker/src/ai/playwright-config-writer.ts:60",
+    "anchor": "--disable-blink-features=AutomationControlled",
+    "generic": false,
+    "logsrc": "web",
+    "note": "client-side bot checks based on those flags will not fire",
+    "source_url": "https://github.com/KeygraphHQ/shannon/blob/ccd96a286f635c6d1d7ccab1e353f7146ed81fc0/apps/worker/src/ai/playwright-config-writer.ts#L60"
+   },
+   {
+    "type": "behaviour",
+    "value": "five exploitation agents run at the same time",
+    "match": "contains",
+    "side": "victim",
+    "conf": "high",
+    "ref": "apps/worker/src/ai/output-formatters.ts:173",
+    "anchor": "five concurrent vuln/exploit agents",
+    "generic": false,
+    "logsrc": "web",
+    "note": "parallel probing of five vulnerability classes from one source",
+    "source_url": "https://github.com/KeygraphHQ/shannon/blob/ccd96a286f635c6d1d7ccab1e353f7146ed81fc0/apps/worker/src/ai/output-formatters.ts#L173"
+   }
+  ],
+  "tools": [],
+  "exposure": [
+   {
+    "what": "Temporal workflow engine (gRPC), bound to loopback in the compose file",
+    "port": 7233,
+    "ref": "docker-compose.yml:11",
+    "note": "",
+    "anchor": "127.0.0.1:7233:7233",
+    "source_url": "https://github.com/KeygraphHQ/shannon/blob/ccd96a286f635c6d1d7ccab1e353f7146ed81fc0/docker-compose.yml#L11"
+   },
+   {
+    "what": "Temporal web interface, bound to loopback in the compose file",
+    "port": 8233,
+    "ref": "docker-compose.yml:12",
+    "note": "",
+    "anchor": "127.0.0.1:8233:8233",
+    "source_url": "https://github.com/KeygraphHQ/shannon/blob/ccd96a286f635c6d1d7ccab1e353f7146ed81fc0/docker-compose.yml#L12"
+   }
+  ]
+ },
+ {
+  "slug": "strikeagent",
+  "name": "StrikeAgent AtkBrain-Flash",
+  "upstream": "Yean-Sec/StrikeAgent_AtkBrain-Flash",
+  "commit": "e1fbb6219d2fdc6333d476f6a758793661148c52",
+  "commit_date": "2026-11-30",
+  "licence": "AGPL-3.0",
+  "language": "Python",
+  "kind": "multi-project hunting platform over the pi coding agent",
+  "summary": "A web console that runs many targets at once in two modes, agent testing of live targets and capture-the-flag. A Python backend plans the work and hands shell execution to the pi coding agent. For live-target mode it can force every command through a rotating pool of free public proxies.",
+  "notes": {
+   "execution": "Commands pass through a guard that checks scope and blocks destructive actions, then run in the image's tool set. Default five live-target projects at a time (cap 20). Before the agent starts, the backend itself fetches the target's entry page, and a clustering step fetches candidate URLs by resolved address with an explicit Host header.",
+   "stealth": "A proxy pool is built from public free-proxy lists and kept at up to 120 live entries. In live-target mode each command is wrapped in proxychains4 with eight proxies in round-robin order and a chain length of one, with DNS resolved through the proxy. Each new connection therefore leaves from the next proxy in the list.",
+   "detection": "Two backend fetches carry the project's name and are sent before any tool runs. After that, one logical scan is spread over about eight source addresses that are all open proxies; the public lists the pool is built from can be loaded as a lookup on the defender's side.",
+   "limits": "The proxy wrapper is skipped for capture-the-flag objectives and fails closed if proxychains4 is missing. The named fetches go direct or through one proxy depending on the mode."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "StrikeAgent-AtkBrain-Flash-identity/1",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "backend/atkbrain/engine/entry_identity.py:171",
+    "anchor": "StrikeAgent-AtkBrain-Flash-identity/1",
+    "generic": false,
+    "logsrc": "web",
+    "note": "first fetch of the target's entry URL by the backend; Accept is text/html,*/*, redirects followed, certificate not verified",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/engine/entry_identity.py#L171"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (compatible; StrikeAgent-AtkBrain-Flash-triage/1.0)",
+    "match": "exact",
+    "side": "victim",
+    "conf": "high",
+    "ref": "backend/atkbrain/cluster.py:807",
+    "anchor": "Mozilla/5.0 (compatible; StrikeAgent-AtkBrain-Flash-triage/1.0)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "triage fetch during target clustering; connects to the resolved address and sets the Host header itself",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/cluster.py#L807"
+   },
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "backend/atkbrain/report/poc.py:83",
+    "anchor": "Mozilla/5.0 (X11; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0",
+    "generic": true,
+    "logsrc": "web",
+    "note": "header written into generated proof-of-concept scripts; seen only if such a script is run",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/report/poc.py#L83"
+   },
+   {
+    "type": "ua",
+    "value": "StrikeAgent-AtkBrain-Flash/proxy-check",
+    "match": "exact",
+    "side": "operator",
+    "conf": "high",
+    "ref": "backend/atkbrain/proxy/pool.py:709",
+    "anchor": "StrikeAgent-AtkBrain-Flash/proxy-check",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "requests for the public proxy lists and for address-echo checks",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/proxy/pool.py#L709"
+   },
+   {
+    "type": "ua",
+    "value": "StrikeAgent_AtkBrain-Flash",
+    "match": "exact",
+    "side": "operator",
+    "conf": "high",
+    "ref": "backend/atkbrain/app_version.py:57",
+    "anchor": "StrikeAgent_AtkBrain-Flash",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "version check against the GitHub API",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/app_version.py#L57"
+   },
+   {
+    "type": "behaviour",
+    "value": "each connection leaves from the next of 8 public proxies",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "backend/atkbrain/proxy/enforce.py:106",
+    "anchor": "round_robin_chain",
+    "generic": false,
+    "logsrc": "web",
+    "note": "proxychains4 round_robin_chain with chain_len 1",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/proxy/enforce.py#L106"
+   },
+   {
+    "type": "behaviour",
+    "value": "eight proxies are picked per command",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "backend/atkbrain/exec/runner.py:92",
+    "anchor": "pick_chain(8)",
+    "generic": false,
+    "logsrc": "web",
+    "note": "source addresses rotate within one tool run",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/exec/runner.py#L92"
+   },
+   {
+    "type": "domain",
+    "value": "raw.githubusercontent.com/TheSpeedX/PROXY-List",
+    "match": "contains",
+    "side": "operator",
+    "conf": "medium",
+    "ref": "backend/atkbrain/proxy/pool.py:49",
+    "anchor": "raw.githubusercontent.com/TheSpeedX/PROXY-List",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "one of the public lists the proxy pool is built from; the same list can be used to label sources",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/proxy/pool.py#L49"
+   }
+  ],
+  "tools": [],
+  "exposure": [
+   {
+    "what": "API",
+    "port": 2333,
+    "ref": "backend/atkbrain/config.py:32",
+    "note": "",
+    "anchor": "port: int = 2333",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/backend/atkbrain/config.py#L32"
+   },
+   {
+    "what": "web console (self-signed HTTPS, login behind a random 8-character path)",
+    "port": 2334,
+    "ref": "Dockerfile.console:134",
+    "note": "",
+    "anchor": "2334",
+    "source_url": "https://github.com/Yean-Sec/StrikeAgent_AtkBrain-Flash/blob/e1fbb6219d2fdc6333d476f6a758793661148c52/Dockerfile.console#L134"
+   }
+  ]
+ },
+ {
+  "slug": "strix",
+  "name": "Strix",
+  "upstream": "usestrix/strix",
+  "commit": "0ac7e0ee646a00a29edbd771ef265141e39dc207",
+  "commit_date": "2026-12-11",
+  "licence": "Apache-2.0",
+  "language": "Python",
+  "kind": "multi-agent application security tester",
+  "summary": "A tree of cooperating agents that test web applications and code, each with a shell, a browser, an intercepting proxy and note-taking tools inside one Kali-based sandbox container. Findings have to be reproduced before they are reported.",
+  "notes": {
+   "execution": "The root agent spawns sub-agents for parts of the job. All of them share one workspace, one browser and one proxy history. The sandbox starts an intercepting proxy (Caido) on port 48080 and exports the proxy environment variables, so command-line tools and scripts send their web traffic through it.",
+   "stealth": "The system prompt forbids identifiable names or markers in requests, payloads and user-agents, and tells the agent to randomise inputs, rotate headers, throttle and back off on errors. The browser hides its automation flag and announces a fixed desktop Chrome 131 string on Linux.",
+   "detection": "Do not expect a name. Three things remain. The browser string is fixed in the image and ages. Because web traffic is re-sent by the intercepting proxy, HTTPS requests that claim to be many different tools should share one TLS fingerprint (expected from how such proxies work, not confirmed by a run). And the agent is told to register every account or object it creates on the target, which means it creates them.",
+   "limits": "The prompt rules are followed at the model's discretion. Tools that ignore proxy variables connect directly."
+  },
+  "indicators": [
+   {
+    "type": "ua",
+    "value": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "match": "exact",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "containers/Dockerfile:125",
+    "anchor": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "generic": true,
+    "logsrc": "web",
+    "note": "browser string set for the sandbox browser through an environment variable",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/containers/Dockerfile#L125"
+   },
+   {
+    "type": "behaviour",
+    "value": "automation flag removed, language forced to en-US",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "containers/Dockerfile:126",
+    "anchor": "--disable-blink-features=AutomationControlled",
+    "generic": false,
+    "logsrc": "web",
+    "note": "browser started with --disable-blink-features=AutomationControlled and --lang=en-US",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/containers/Dockerfile#L126"
+   },
+   {
+    "type": "behaviour",
+    "value": "web traffic of every tool is re-sent by one intercepting proxy",
+    "match": "contains",
+    "side": "victim",
+    "conf": "medium",
+    "ref": "containers/docker-entrypoint.sh:92",
+    "anchor": "HTTPS_PROXY=http://127.0.0.1:${CAIDO_PORT}",
+    "generic": false,
+    "logsrc": "web",
+    "note": "one TLS client fingerprint behind many different client strings",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/containers/docker-entrypoint.sh#L92"
+   },
+   {
+    "type": "behaviour",
+    "value": "no identifiable names or markers in requests",
+    "match": "contains",
+    "side": "victim",
+    "conf": "low",
+    "ref": "strix/agents/prompts/system_prompt.jinja:26",
+    "anchor": "NEVER use any identifiable names/markers",
+    "generic": false,
+    "logsrc": "web",
+    "note": "instruction to the model; explains the absence of tool names",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/strix/agents/prompts/system_prompt.jinja#L26"
+   },
+   {
+    "type": "behaviour",
+    "value": "randomise inputs, rotate headers, throttle and back off",
+    "match": "contains",
+    "side": "victim",
+    "conf": "low",
+    "ref": "strix/agents/prompts/system_prompt.jinja:202",
+    "anchor": "rotate headers",
+    "generic": false,
+    "logsrc": "web",
+    "note": "instruction to the model for its own scripts",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/strix/agents/prompts/system_prompt.jinja#L202"
+   },
+   {
+    "type": "behaviour",
+    "value": "several scans in parallel",
+    "match": "contains",
+    "side": "victim",
+    "conf": "low",
+    "ref": "strix/agents/prompts/system_prompt.jinja:170",
+    "anchor": "Run multiple scans in parallel",
+    "generic": false,
+    "logsrc": "web",
+    "note": "instruction to the model",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/strix/agents/prompts/system_prompt.jinja#L170"
+   }
+  ],
+  "tools": [
+   {
+    "name": "ffuf, sqlmap, nuclei, wapiti, arjun, httpx, katana, nmap",
+    "defaults": "scanners the prompt tells the agent to prefer",
+    "ref": "strix/agents/prompts/system_prompt.jinja:195",
+    "note": "",
+    "anchor": "ffuf, sqlmap, nuclei, wapiti, arjun, httpx, katana",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/strix/agents/prompts/system_prompt.jinja#L195"
+   },
+   {
+    "name": "interactsh-client",
+    "defaults": "installed in the sandbox image for out-of-band callbacks",
+    "ref": "containers/Dockerfile:19",
+    "note": "",
+    "anchor": "interactsh-client",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/containers/Dockerfile#L19"
+   },
+   {
+    "name": "agent-browser",
+    "defaults": "0.26.0, the sandbox browser driver",
+    "ref": "containers/Dockerfile:119",
+    "note": "",
+    "anchor": "agent-browser@0.26.0",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/containers/Dockerfile#L119"
+   },
+   {
+    "name": "Caido",
+    "defaults": "intercepting proxy on port 48080 inside the sandbox",
+    "ref": "containers/docker-entrypoint.sh:24",
+    "note": "",
+    "anchor": "CAIDO_PORT=48080",
+    "source_url": "https://github.com/usestrix/strix/blob/0ac7e0ee646a00a29edbd771ef265141e39dc207/containers/docker-entrypoint.sh#L24"
+   }
+  ],
+  "exposure": []
+ },
+ {
+  "slug": "viper",
+  "name": "Viper",
+  "upstream": "FunnyWolf/Viper",
+  "commit": "78ffab8729aeb227ab7056ad06140c070ebe2e79",
+  "commit_date": "2026-05-31",
+  "licence": "none in the repository",
+  "language": "documentation only",
+  "kind": "red-team platform on Metasploit with an AI agent",
+  "summary": "A graphical red-team platform built on the Metasploit framework, with handlers, payload generation, post-exploitation modules, pivoting and notifications. It has a built-in AI agent driven by natural language and an MCP server so outside agents can drive it. The public repository contains only the documentation site; the platform ships as container images, so this record is drawn from the documentation alone.",
+  "notes": {
+   "execution": "Sessions are Meterpreter or plain shells opened through Metasploit handlers. The agent and the MCP server issue the same actions a human operator would issue in the interface.",
+   "stealth": "The documentation describes a handler firewall that drops connections from unwanted regions, a way to bring Meterpreter sessions in through a content-delivery network, and steps to move the console off its default port to avoid being catalogued.",
+   "detection": "On the victim side this is Metasploit: Meterpreter staging and sessions over reverse HTTPS or TCP, for which existing detections apply. The platform adds nothing of its own to that traffic as far as the documentation shows. On the operator side the console answers on port 60000 with a login page, which the project's own documentation says is scanned for and labelled.",
+   "limits": "No source code was available, so no client string, header or path could be confirmed for the platform itself."
+  },
+  "indicators": [
+   {
+    "type": "behaviour",
+    "value": "Meterpreter sessions can be fronted by a content-delivery network",
+    "match": "contains",
+    "side": "victim",
+    "conf": "low",
+    "ref": "docs/en/guide/handler_and_payload.md:37",
+    "anchor": "CDN Connection for Meterpreter",
+    "generic": false,
+    "logsrc": "proxy",
+    "note": "documented option; hides the handler's address",
+    "source_url": "https://github.com/FunnyWolf/Viper/blob/78ffab8729aeb227ab7056ad06140c070ebe2e79/docs/en/guide/handler_and_payload.md#L37"
+   }
+  ],
+  "tools": [
+   {
+    "name": "Meterpreter",
+    "defaults": "default interactive session type",
+    "ref": "docs/en/guide/console.md:9",
+    "note": "",
+    "anchor": "meterpreter enhanced command line is used by default",
+    "source_url": "https://github.com/FunnyWolf/Viper/blob/78ffab8729aeb227ab7056ad06140c070ebe2e79/docs/en/guide/console.md#L9"
+   },
+   {
+    "name": "AI agent",
+    "defaults": "natural-language control of the platform",
+    "ref": "docs/en/guide/ai_agent.md:2",
+    "note": "",
+    "anchor": "built-in AI agent",
+    "source_url": "https://github.com/FunnyWolf/Viper/blob/78ffab8729aeb227ab7056ad06140c070ebe2e79/docs/en/guide/ai_agent.md#L2"
+   }
+  ],
+  "exposure": [
+   {
+    "what": "web console (HTTPS, login at /#/user/login)",
+    "port": 60000,
+    "ref": "docs/en/guide/getting_start.md:123",
+    "note": "",
+    "anchor": ":60000",
+    "source_url": "https://github.com/FunnyWolf/Viper/blob/78ffab8729aeb227ab7056ad06140c070ebe2e79/docs/en/guide/getting_start.md#L123"
+   },
+   {
+    "what": "handler ports in the documented container mapping",
+    "port": 59990,
+    "ref": "docs/en/guide/issues.md:30",
+    "note": "",
+    "anchor": "59990-60000:59990-60000",
+    "source_url": "https://github.com/FunnyWolf/Viper/blob/78ffab8729aeb227ab7056ad06140c070ebe2e79/docs/en/guide/issues.md#L30"
+   }
+  ]
+ }
+]

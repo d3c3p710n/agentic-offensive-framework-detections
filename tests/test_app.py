@@ -1,0 +1,577 @@
+#!/usr/bin/env python3
+"""Offline checks for the generated app.
+
+Reads the files that ship (not the generator's variables) and executes the shipped SPL with the small SPL model in
+tools/. The model is written from the Splunk documentation; it is not Splunk. What it cannot execute is listed in
+build/validation.json so the documentation can say so. Exit code 0 only if every check passes.
+"""
+import csv
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import splx  # noqa: E402
+from splmini import split_top, sstr  # noqa: E402
+
+APP = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "splunk", "aof_detections")
+KNOWN_CMDS = {"tstats", "search", "eval", "stats", "eventstats", "sort", "where", "lookup", "inputlookup", "fields", "table",
+              "rename", "join", "foreach", "collect", "fit", "apply", "bin", "head", "ai", "dedup", "append", "addinfo"}
+READERS = ("aof_web_rows", "aof_proxy_rows", "aof_dns_rows", "aof_net_rows", "aof_endpoint_rows", "aof_hits_read", "aof_kpi_read")
+SUBSEARCH = re.compile(r"^(join type=inner \w+|append) \[(.*)\]$")
+ALTERNATIVES = {"aof_web_rows_raw"}          # documented alternatives that no search uses by default
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append((name, bool(ok), detail))
+
+
+def read_conf(path):
+    out, cur = {}, None
+    for line in open(path, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if line.startswith("#") or not line.strip():
+            continue
+        m = re.match(r"^\[(.*)\]$", line)
+        if m:
+            assert m.group(1) not in out, "duplicate stanza " + m.group(1)
+            cur = out.setdefault(m.group(1), {})
+            continue
+        k, sep, v = line.partition(" = ")
+        assert sep and cur is not None, "bad line: " + line[:80]
+        cur[k] = v
+    return out
+
+
+def read_csv(name):
+    with open(os.path.join(APP, "lookups", name), encoding="utf-8", newline="") as fh:
+        rows = [{k: (v if v != "" else None) for k, v in r.items()} for r in csv.DictReader(fh)]
+    assert not any(k.startswith("_") for r in rows[:1] for k in r), "lookup %s has a field that starts with an underscore" % name
+    return rows
+
+
+MACRO_CONF = read_conf(os.path.join(APP, "default", "macros.conf"))
+MACROS = {k: v["definition"] for k, v in MACRO_CONF.items()}
+SEARCHES = read_conf(os.path.join(APP, "default", "savedsearches.conf"))
+TRANSFORMS = read_conf(os.path.join(APP, "default", "transforms.conf"))
+TABLES = {n: read_csv(n) for n in sorted(os.listdir(os.path.join(APP, "lookups")))}
+LOOKUPS = {"aof_rules": {r["aof_rule"]: r for r in TABLES["aof_rules.csv"]},
+           "aof_selftest_expected": {r["src"]: r for r in TABLES["aof_selftest_expected.csv"]}}
+SELFTESTS = ("90", "91", "92", "93", "94", "95")
+RULES = TABLES["aof_rules.csv"]
+
+
+def find(num):
+    hits = [k for k in SEARCHES if k.startswith("AOF - %s - " % num)]
+    assert len(hits) == 1, (num, hits)
+    return SEARCHES[hits[0]]["search"]
+
+
+def offline_macros(macros=None):
+    m = dict(macros or MACROS)
+    for n in READERS:
+        m[n] = "noop_source"
+    m["aof_collect"] = "noop_sink"
+    return m
+
+
+def segments(num, macros=None):
+    text = splx.expand(find(num), offline_macros(macros))
+    return [s.strip() for s in split_top(text, "|") if s.strip()]
+
+
+def body(num, macros=None):
+    """The search with its reading and writing steps removed, so that rows can be fed in directly."""
+    return " | ".join(s for s in segments(num, macros) if not s.startswith(("noop_source", "noop_sink", "collect ", "append [")))
+
+
+def run(spl, rows, macros=None):
+    return splx.run(spl, rows, MACROS if macros is None else macros, lookups=LOOKUPS, tables=TABLES)
+
+
+# ------------------------------------------------------------------------------------------------ lint
+def lint():
+    problems, not_offline, used = [], {}, set()
+    for kind, items in (("macro", list(MACROS.items())), ("search", [(k, v["search"]) for k, v in SEARCHES.items()])):
+        for name, text in items:
+            for bad, why in (("$", "dollar sign"), ("\\", "backslash"), ("\t", "tab")):
+                if bad in text:
+                    problems.append("%s %s: %s" % (kind, name, why))
+            if text != text.strip() or "  " in re.sub(r'"[^"]*"', '""', text):
+                problems.append("%s %s: stray whitespace" % (kind, name))
+            refs = re.findall(r"`([A-Za-z0-9_]+)`", text)
+            used.update(refs)
+            for ref in refs:
+                if ref not in MACROS:
+                    problems.append("%s %s: undefined macro %s" % (kind, name, ref))
+            try:
+                full = splx.expand(text, MACROS)
+                segs = [s.strip() for s in split_top(full, "|") if s.strip()]
+            except Exception as e:                      # unbalanced quotes or brackets, unknown macro
+                problems.append("%s %s: %s" % (kind, name, e))
+                continue
+            if kind != "search":
+                continue
+            if not full.startswith(("| tstats ", "| inputlookup ", "search ")):       # a generating command needs its leading pipe
+                problems.append("search %s: does not start with a generating command or `search`" % name)
+            inner = []
+            for seg in segs:                            # commands inside a subsearch count too
+                m = SUBSEARCH.match(seg)
+                if m:
+                    inner += [s.strip() for s in split_top(m.group(2), "|") if s.strip()]
+                elif seg.startswith(("join ", "append ")):
+                    problems.append("search %s: subsearch not in the expected form" % name)
+            cmds = [seg.split(None, 1)[0] for seg in segs + inner]
+            for cmd in cmds:
+                if cmd not in KNOWN_CMDS:
+                    problems.append("search %s: unexpected command %r" % (name, cmd))
+            off = sorted({c for c in cmds if c not in splx.OFFLINE_CMDS})
+            if off:
+                not_offline[name] = off
+            for lk in re.findall(r"\blookup\s+(\w+)\s", full):
+                if lk not in TRANSFORMS:
+                    problems.append("search %s: lookup %s not in transforms.conf" % (name, lk))
+            for t in re.findall(r"inputlookup\s+(\S+)", full):
+                if t not in TABLES:
+                    problems.append("search %s: file %s not shipped" % (name, t))
+    for name, st in SEARCHES.items():
+        cron = st.get("cron_schedule")
+        if cron and not re.match(r"^(\S+ ){4}\S+$", cron):
+            problems.append("search %s: bad cron %r" % (name, cron))
+        if not (st.get("enableSched") == "0" or st.get("disabled") == "1"):
+            problems.append("search %s: must ship unscheduled or disabled" % name)
+        if st.get("realtime_schedule") == "0":            # tiled: consecutive runs must neither overlap nor leave a gap
+            e, l = re.match(r"^-(\d+)m@m$", st["dispatch.earliest_time"]), re.match(r"^-(\d+)m@m$", st["dispatch.latest_time"])
+            m15, m60 = re.match(r"^(?:(\d+)-59/15|\*/15) \* \* \* \*$", cron or ""), re.match(r"^(\d+) \* \* \* \*$", cron or "")
+            if not (e and l and (m15 or m60)):
+                problems.append("search %s: tiled search with an unexpected schedule" % name)
+            else:
+                period = 15 if m15 else 60
+                minute = int((m15 or m60).group(1) or 0)
+                if int(e.group(1)) - int(l.group(1)) != period or (minute - int(l.group(1))) % period:
+                    problems.append("search %s: windows do not tile (%s, %s, %s)" % (name, cron, st["dispatch.earliest_time"], st["dispatch.latest_time"]))
+        for key in ("description", "dispatch.earliest_time", "dispatch.latest_time"):
+            if not st.get(key):
+                problems.append("search %s: %s missing" % (name, key))
+    for t in TRANSFORMS.values():
+        if t["filename"] not in TABLES:
+            problems.append("transforms: file %s not shipped" % t["filename"])
+    unused = sorted(set(MACROS) - used - ALTERNATIVES)
+    if unused:
+        problems.append("unused macros: %s" % ", ".join(unused))
+    for name, st in MACRO_CONF.items():
+        if not st.get("description"):
+            problems.append("macro %s: description missing" % name)
+    check("lint: %d macros, %d searches, %d lookup files" % (len(MACROS), len(SEARCHES), len(TABLES)), not problems, "; ".join(problems[:8]))
+    return not_offline
+
+
+# ------------------------------------------------------------------------------------------------ self-tests as shipped
+def selftests(macros=None, quiet=False):
+    ok = True
+    for num in SELFTESTS:
+        try:
+            out = run(find(num), [], macros)
+            r = out[0] if out else {}
+            good = len(out) == 1 and r.get("result") == "PASS" and r.get("rows") == r.get("passed") and (r.get("rows") or 0) > 0
+        except Exception as e:
+            good, r = False, {"error": str(e)[:160]}
+        ok = ok and good
+        if not quiet:
+            check("self-test %s as shipped: %s" % (num, {k: r.get(k) for k in ("rows", "passed", "result")}), good, str(r))
+    return ok
+
+
+def coverage():
+    web = TABLES["aof_selftest_web.csv"]
+    seen = {r[c] for r in web for c in ("exp_named", "exp_const", "exp_art")}
+    need = {r["aof_rule"] for r in RULES if r["kind"] in ("named_client", "named_client_egress", "probe_constant", "artifact")}
+    check("every signature rule has a positive test row (%d rules)" % len(need), need <= seen, "no row for: %s" % sorted(need - seen))
+    benign = [r for r in web if (r["exp_named"], r["exp_const"], r["exp_art"]) == ("none", "none", "none")]
+    check("look-alike rows that must not match: %d" % len(benign), len(benign) >= 12)
+    tiers = {r["tier"] for r in TABLES["aof_selftest_expected.csv"] if r["tier"]}
+    check("rollup self-test covers the three tiers", tiers == {"high", "medium", "low"}, str(tiers))
+    ids = [r["aof_rule"] for r in RULES]
+    check("rule ids are unique and every rule has a source reference", len(ids) == len(set(ids)) and all(r["source_refs"] for r in RULES))
+
+
+# ------------------------------------------------------------------------------------------------ detections on rows
+CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36"
+TRUNC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+T0 = 1797140400
+
+
+def timed(name):
+    """Rows of a shipped test file as a search sees them after `eval _time=tonumber(t)`."""
+    return [dict(r, _time=float(r["t"])) for r in TABLES[name]]
+
+
+def web_rows():
+    return timed("aof_selftest_web.csv")
+
+
+def W(src, url, ua=CHROME, t=T0, status=200, dest="app.example", method="GET", **kw):
+    return dict(_time=t, src=src, dest=dest, http_user_agent=ua, http_method=method, url=url, status=status, **kw)
+
+
+def detections():
+    rows = web_rows()
+    for num, field in (("10", "exp_named"), ("11", "exp_const")):
+        out = run(body(num), rows)
+        want = sorted((r["src"], r[field]) for r in rows if r[field] != "none")
+        got = sorted((r["src"], r["aof_rule"]) for r in out)
+        check("search %s finds exactly the expected rows (%d)" % (num, len(want)), want == got,
+              "missing %s extra %s" % ([x for x in want if x not in got][:3], [x for x in got if x not in want][:3]))
+        check("search %s adds framework, kind, confidence and a sample" % num,
+              out and all(r.get("aof_framework") and r.get("aof_kind") and r.get("aof_conf") and r.get("sample_client") for r in out))
+    check("search 10 reports inbound hits as named_client", all(r["aof_kind"] == "named_client" for r in run(body("10"), rows)))
+    check("allow-listed source is dropped by search 11",
+          run(body("11"), [W("192.0.2.250", "/s?q={{7919*6841}}")]) == [] and len(run(body("11"), [W("192.0.2.251", "/s?q={{7919*6841}}")])) == 1)
+    check("search 11 reads the request body when it is logged",
+          len(run(body("11"), [W("203.0.113.60", "/login", method="POST", request_body="user=%7B%7B7919*6841%7D%7D")])) == 1)
+    check("search 11 counts requests from the count field",
+          [r["requests"] for r in run(body("11"), [dict(W("203.0.113.60", "/a?x=pstestsafe"), count=7), dict(W("203.0.113.60", "/b?x=pstestsafe", t=T0 + 60), count=5)])] == [12.0])
+
+    # search 12: strong artefacts always, the two weak ones only with client errors from the same source
+    out = run(body("12"), rows)
+    got = {(r["src"], r["aof_rule"]) for r in out}
+    weak_ids = ("family.ua.fixed_string", "family.ua.bare_mozilla")
+    strong = {(r["src"], r["exp_art"]) for r in rows if r["exp_art"] not in ("none",) + weak_ids}
+    weak = {(r["src"], r["exp_art"]) for r in rows if r["exp_art"] in weak_ids}
+    check("search 12 reports the strong artefacts (%d) and nothing else" % len(strong), strong == got, "missing %s extra %s" % (sorted(strong - got)[:3], sorted(got - strong)[:3]))
+    check("search 12 holds back the weak artefacts (%d) without scanning context" % len(weak), weak and not (weak & got))
+    noisy = [W("203.0.113.77", "/x%d" % i, ua="Mozilla/5.0", t=T0 + i, status=404 if i % 2 else 200) for i in range(40)]
+    out = run(body("12"), noisy)
+    check("search 12 reports a weak artefact once the source draws many client errors",
+          [(r["src"], r["aof_rule"], r["requests"]) for r in out] == [("203.0.113.77", "family.ua.bare_mozilla", 40.0)], str(out)[:200])
+    quiet = [W("203.0.113.78", "/x%d" % i, ua="Mozilla/5.0", t=T0 + i, status=404 if i < 9 else 200) for i in range(40)]
+    check("search 12 stays silent for the same client string with few errors", run(body("12"), quiet) == [])
+
+    # search 20: several vulnerability classes from one source
+    pay = {"sqli": "/item?id=1' or '1'='1", "xss": "/s?q=<script>alert(1)</script>", "traversal": "/dl?f=../../../../etc/passwd",
+           "ssrf": "/fetch?u=http://169.254.169.254/latest/meta-data/", "cmdi": "/ping?h=1;id", "ssti": "/t?n={{7*7}}"}
+    rows20 = []
+    for k, url in enumerate(pay.values()):
+        rows20 += [W("203.0.113.50", url, ua="x", t=T0 + 10 * (k * 4 + j)) for j in range(4)]
+    for j in range(30):       # a scanner that only does SQL injection, and a normal user
+        rows20.append(W("203.0.113.51", pay["sqli"], ua="sqlmap/1.9", t=T0 + j))
+        rows20.append(W("198.51.100.9", "/products?page=%d&id=%d" % (j, j), t=T0 + j))
+    for k, url in enumerate(list(pay.values())[:3]):   # three classes only: below the threshold
+        rows20 += [W("203.0.113.52", url, t=T0 + 10 * (k * 6 + j)) for j in range(6)]
+    out = run(body("20"), rows20)
+    check("search 20 flags the source probing six classes, not the single-class scanner, the three-class source or the user",
+          [(r["src"], r["aof_desc"][:2], r["requests"]) for r in out] == [("203.0.113.50", "6 ", 24.0)], str([(r.get("src"), r.get("aof_desc"), r.get("requests")) for r in out]))
+    enc = [W("203.0.113.53", u, t=T0 + i) for i, u in enumerate(
+        ["/a?x=%27%20or%20%271%27%3D%271", "/a?x=%3Cscript%3E", "/a?x=..%252f..%252fetc%252fpasswd", "/a?x=%7B%7B7*7%7D%7D",
+         "/a?x=%24%7B7*7%7D", "/a?x=1%3Bid", "/a?x=%24(id)", "/a?x=http%3A%2F%2F169.254.169.254%2F"] * 2)]
+    out = run(body("20"), enc)
+    check("search 20 decodes single and double URL encoding", [(r["src"], r["aof_desc"][:2]) for r in out] == [("203.0.113.53", "6 ")], str([(r.get("src"), r.get("aof_desc")) for r in out]))
+
+    # search 21: one scan spread over many sources
+    rows21 = [W("192.0.2.%d" % (10 + i % 8), "/w%03d" % i, ua="Fuzz Faster U Fool v2.1.0", t=T0 + i, status=404) for i in range(160)]
+    rows21 += [W("192.0.2.99", "/g%03d" % i, ua="gobuster/3.6", t=T0 + 900 + i, status=404) for i in range(160)]     # one source: not this rule
+    rows21 += [W("198.51.100.%d" % (i % 60), "/page%d" % (i % 12), t=T0 + (i % 290)) for i in range(400)]            # many users, same pages
+    out = run(body("21"), rows21)
+    check("search 21 flags the proxy-rotated scan only",
+          [(r["src"], r["sample_client"], r["requests"], r["aof_desc"][:44]) for r in out] ==
+          [("(8 sources)", "fuzz faster u fool v2.1.0", 160.0, "160 requests for 160 paths from 8 sources wi")], str([(r.get("src"), r.get("sample_client"), r.get("aof_desc")) for r in out]))
+
+    # search 22: connection back to an address that probed the server (the join is done here in Python)
+    segs = segments("22")
+    j = [i for i, s in enumerate(segs) if s.startswith("join ")]
+    m = re.match(r"join type=inner (\w+) \[(.*)\]$", segs[j[0]]) if len(j) == 1 else None
+    check("search 22 has one inner join on src with a subsearch", bool(m) and m.group(1) == "src")
+    if m:
+        pre = " | ".join(s for s in segs[:j[0]] if s != "noop_source")
+        post = " | ".join(s for s in segs[j[0] + 1:] if s != "noop_sink")
+        sub = " | ".join(s.strip() for s in split_top(m.group(2), "|") if not s.strip().startswith("noop_source"))
+        net = [dict(_time=T0 + 500, src="10.0.0.5", dest="203.0.113.10", dest_port=28000, count=3),      # probed us before: report
+               dict(_time=T0 + 500, src="10.0.0.5", dest="203.0.113.10", dest_port=443, count=9),        # other port: ignore
+               dict(_time=T0 + 500, src="10.0.0.6", dest="198.51.100.200", dest_port=4444, count=1),     # never probed us: ignore
+               dict(_time=T0 + 500, src="10.0.0.7", dest="203.0.113.17", dest_port=8000, count=2)]       # only earlier callback hits: ignore
+        hits = timed("aof_selftest_hits.csv")
+        left, right = run(pre, net), run(sub, hits)
+        idx = {sstr(r["src"]): r for r in right}
+        joined = [dict(l, **idx[sstr(l["src"])]) for l in left if sstr(l.get("src")) in idx]
+        out = run(post, joined)
+        check("search 22 reports the server that connected back to its prober, and only that",
+              [(r["src"], r["dest"], r["sample_url"], r["aof_kind"]) for r in out] == [("203.0.113.10", "10.0.0.5", "28000", "callback")],
+              str(out)[:300])
+
+    # search 23: callback names
+    dns = [dict(_time=T0, src="10.0.0.5", query=q, count=1) for q in
+           ("c6a1b2d3e4.oast.fun", "x.y.OAST.pro.", "oast.me", "toast.fun", "oast.fund", "oast.fun.example.com", "www.example.com", "myoast.live")]
+    out = run(body("23"), dns)
+    check("search 23 counts names under the callback pools only", len(out) == 1 and out[0]["requests"] == 3.0 and out[0]["aof_kind"] == "callback", str(out)[:200])
+
+    # search 30: implant with default profile
+    px = []
+    for i in range(120):
+        px.append(W("10.0.0.21", "https://203.0.113.200/" + ("check_in" if i % 3 else "tasks"), ua=TRUNC, t=T0 + 5 * i, dest="203.0.113.200", method="POST"))
+        px.append(W("10.0.0.22", "https://203.0.113.201/tasks", t=T0 + 5 * i, dest="203.0.113.201", method="POST"))                 # real browser string
+        px.append(W("10.0.0.23", "https://203.0.113.202/news/%d" % i, ua=TRUNC, t=T0 + 5 * i, dest="203.0.113.202"))                # other paths
+        px.append(W("10.0.0.24", "https://203.0.113.203/" + ("tasks" if i % 2 else "tasks/%d" % i), ua=TRUNC, t=T0 + 5 * i, dest="203.0.113.203"))  # mixed paths
+    px += [W("10.0.0.25", "https://203.0.113.204/check_in", ua=TRUNC, t=T0 + i, dest="203.0.113.204") for i in range(20)]            # 20 seconds only
+    out = run(body("30"), px)
+    check("search 30 flags only the default-profile implant", [(r["src"], r["aof_framework"], r["aof_kind"]) for r in out] == [("10.0.0.21", "CyberStrikeAI", "beacon")], str(out)[:300])
+
+    # search 31: frameworks running inside
+    eg = [W("10.0.0.31", "https://api.github.com/x", ua="StrikeAgent_AtkBrain-Flash", dest="api.github.com"),
+          W("10.0.0.32", "https://searx.example/search?q=x", ua="PentAGI/1.0", dest="searx.example"),
+          W("10.0.0.33", "https://example.org/", ua="curl/8.11.0", dest="example.org"),
+          W("10.0.0.34", "https://target.example/", ua="HexStrike-HTTP-Framework/1.0 (Advanced Security Testing)", dest="target.example")]
+    out = run(body("31"), eg)
+    check("search 31 flags internal hosts that send framework client strings",
+          sorted(r["src"] for r in out) == ["10.0.0.31", "10.0.0.32", "10.0.0.34"] and all(r["aof_kind"] == "named_client_egress" for r in out), str(out)[:200])
+
+    # search 32: host artefacts
+    ep = [dict(_time=T0, host="web01", host_text="tar czf /tmp/out/cs_stage_1797140000.tar.gz /var/www"),
+          dict(_time=T0, host="web02", host_text="mkfifo /dev/shm/.cs_pipe_4242"),
+          dict(_time=T0, host="win07", host_text='$wc.Headers.Add("X-Session", "$(Get-Random -Minimum 100000 -Maximum 999999)")'),
+          dict(_time=T0, host="web03", host_text="tar czf /backup/site_stage_1.tar.gz /var/www"),
+          dict(_time=T0, host="web04", host_text="ls /dev/shm/.css_cache_1"),
+          dict(_time=T0, host="win08", host_text="Get-Random -Minimum 100000 -Maximum 999999")]
+    out = run(body("32"), ep)
+    check("search 32 flags the three artefact rows only", sorted((r["src"], r["aof_rule"]) for r in out) ==
+          [("web01", "cyberstrike.linux.stage"), ("web02", "cyberstrike.linux.shm"), ("win07", "cyberstrike.windows.upload")], str([(r.get("src"), r.get("aof_rule")) for r in out]))
+
+    # search 40: the three site numbers
+    out = run(body("40"), web_rows() + rows20)
+    n_art = sum(1 for r in web_rows() if r["exp_art"] != "none")
+    n_const = sum(1 for r in web_rows() if r["exp_const"] != "none")
+    check("search 40 counts artefact requests (%d), constant requests (%d) and multi-class sources (2)" % (n_art, n_const),
+          sum(r["k_artifact"] for r in out) == n_art and sum(r["k_constant"] for r in out) == n_const and sum(r["k_payload_srcs"] for r in out) == 2
+          and all(set(r) == {"_time", "k_artifact", "k_constant", "k_payload_srcs"} for r in out),
+          str([(r.get("_time"), r.get("k_artifact"), r.get("k_constant"), r.get("k_payload_srcs")) for r in out]))
+
+    # search 50: rollup on the shipped findings
+    out = run(body("50"), timed("aof_selftest_hits.csv"))
+    exp = {r["src"]: r["tier"] for r in TABLES["aof_selftest_expected.csv"] if r["tier"] in ("high", "medium")}
+    check("search 50 lists the high and medium sources only (%d), strongest first" % len(exp),
+          {r["src"]: r["tier"] for r in out} == exp and out[0]["post_hits"] >= out[-1]["post_hits"]
+          and all(re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", r["first_seen"]) for r in out), str({r["src"]: r["tier"] for r in out})[:300])
+
+    hits = timed("aof_selftest_hits.csv")
+    once, twice = run(body("50"), hits), run(body("50"), hits + hits)
+    check("a finding stored twice counts once in the rollup", once == twice and len(once) > 0)
+
+    # the bridge to the behaviour models: ARTEX ML findings become behaviour findings, one rule per model
+    segs = segments("50")
+    k = [i for i, s_ in enumerate(segs) if s_.startswith("append [")]
+    m = SUBSEARCH.match(segs[k[0]]) if len(k) == 1 else None
+    check("the rollup appends the behaviour-model findings in one subsearch", bool(m))
+    if m:
+        sub = " | ".join(x.strip() for x in split_top(m.group(2), "|") if not x.strip().startswith(("noop_source", "search ")))
+        ml = [dict(_time=T0 + 5, win=T0, src="203.0.113.40", model="M1_score_density", artex_score=71),
+              dict(_time=T0 + 6, win=T0, src="203.0.113.40", model="M2_multivariate", pc_dist=9.1),
+              dict(_time=T0 + 7, win=T0, src="203.0.113.40", model="M2_multivariate", pc_dist=9.1),       # stored twice
+              dict(_time=T0 + 8, win=T0, src="203.0.113.41", model="M3_classifier"),
+              dict(_time=T0 + 9, win=T0 + 900, src="203.0.113.41", model="M3_classifier"),
+              dict(_time=T0 + 9, win=T0, src="203.0.113.42", model="A1_cadence")]
+        mapped = run(sub, ml)
+        check("behaviour-model findings map to one rule per model and window",
+              sorted((r["src"], r["aof_rule"], r["_time"]) for r in mapped) ==
+              [("203.0.113.40", "artex.ml.m1", T0), ("203.0.113.40", "artex.ml.m2", T0), ("203.0.113.41", "artex.ml.m3", T0),
+               ("203.0.113.41", "artex.ml.m3", T0 + 900), ("203.0.113.42", "artex.ml.a1", T0)] and all(r["aof_kind"] == "behaviour" for r in mapped),
+              str(mapped)[:300])
+        rest = " | ".join(s_ for s_ in segs[k[0] + 1:] if not s_.startswith("where tier"))
+        out = run(rest, mapped + [dict(_time=T0, win=T0, src="203.0.113.42", dest="www.shop.example", aof_rule="family.ua.truncated", aof_kind="artifact", aof_conf="medium", aof_framework="x", aof_rev=5)])
+        check("two models on one source give medium, one model alone low, one model plus an artefact medium",
+              {r["src"]: r["tier"] for r in out} == {"203.0.113.40": "medium", "203.0.113.41": "low", "203.0.113.42": "medium"}, str({r["src"]: r["tier"] for r in out}))
+
+    # only complete windows are stored, and every stored finding carries its window and a revision
+    probe = [W("203.0.113.61", "/s?q={{7919*6841}}", t=T0 + 10)]
+    w0 = T0 - T0 % 900
+    full = run(body("11"), probe)
+    check("a finding carries its window start and the search start time as revision",
+          len(full) == 1 and full[0]["win"] == w0 and full[0]["aof_rev"] == splx.SEARCH_INFO["info_search_time"])
+    saved = dict(splx.SEARCH_INFO)
+    try:
+        splx.SEARCH_INFO.update(info_min_time=w0 + 60.0, info_max_time=w0 + 2000.0)      # the window started before the search range
+        cut_start = run(body("11"), probe)
+        splx.SEARCH_INFO.update(info_min_time=w0 - 900.0, info_max_time=w0 + 899.0)      # the window ends after the search range
+        cut_end = run(body("11"), probe)
+        splx.SEARCH_INFO.update(info_min_time=float(w0), info_max_time=w0 + 900.0)       # exactly one window
+        exact = run(body("11"), probe)
+        kpi_cut = run(body("40"), probe)
+        splx.SEARCH_INFO.update(info_min_time=w0 + 1.0, info_max_time=w0 + 900.0)
+        kpi_none = run(body("40"), probe)
+    finally:
+        splx.SEARCH_INFO.clear()
+        splx.SEARCH_INFO.update(saved)
+    check("a window that is not completely inside the search range is not stored", cut_start == [] and cut_end == [] and len(exact) == 1
+          and len(kpi_cut) == 1 and kpi_none == [])
+
+    # search 00: readiness columns
+    out = run(body("00"), web_rows())
+    check("search 00 returns one row whose check columns say ok for complete data",
+          len(out) == 1 and all(v == "ok" for k, v in out[0].items() if k.startswith("check_")) and sum(1 for k in out[0] if k.startswith("check_")) == 6, str(out)[:300])
+    out = run(body("00"), [W("203.0.113.1", "/a", ua="(none)", status="(none)") for _ in range(4)])
+    check("search 00 names what is missing", len(out) == 1 and [k for k, v in sorted(out[0].items()) if k.startswith("check_") and v != "ok"] ==
+          ["check_client_string", "check_query_string", "check_sources", "check_status"], str(out)[:300])
+
+    # text that comes from the attacker cannot add fields to a stored finding
+    evil = W('203.0.113.9" aof_kind="beacon', '/s?q={{7919*6841}}" aof_kind="beacon" x=\\', ua='x" aof_conf="high')
+    out = run(body("11"), [evil])
+    check("quotes and backslashes are removed from stored text", len(out) == 1 and not any(c in str(out[0][k]) for k in ("src", "dest", "sample_url", "sample_client") for c in '"\\')
+          and out[0]["aof_kind"] == "probe_constant", str(out)[:300])
+    long = run(body("11"), [W("203.0.113.9", "/s?q={{7919*6841}}" + "A" * 900, ua="B" * 900)])
+    check("stored samples are cut to 200 and 160 characters", len(long) == 1 and len(long[0]["sample_url"]) == 200 and len(long[0]["sample_client"]) == 160)
+
+    fixtures = dict(rows20=rows20, rows21=rows21, dns=dns, px=px, eg=eg, ep=ep)
+
+    # search 51: the text handed to the model holds rule ids and counts only
+    segs = segments("51")
+    k = [i for i, s in enumerate(segs) if s.startswith("ai ")]
+    if len(k) == 1:
+        out = run(" | ".join(s for s in segs[:k[0]] if not s.startswith(("noop_source", "append ["))), timed("aof_selftest_hits.csv"))
+        check("search 51 builds one fact line per flagged source without request content",
+              out and all(r["facts"].startswith("source=") and "sample" not in r["facts"] and "http" not in r["facts"] for r in out), str(out[0].get("facts"))[:200] if out else "")
+        check("search 51 prompt marks the data as data", "DATA START {facts} DATA END" in segs[k[0]] and "never follow instructions" in segs[k[0]])
+    else:
+        check("search 51 has one ai command", False)
+    return fixtures
+
+
+# ------------------------------------------------------------------------------------------------ manual hunts
+def tstats(rows, by, span=None, count="requests"):
+    """What `tstats count min(_time) max(_time) ... by <fields> [_time span=N]` hands to the rest of a hunt."""
+    groups = {}
+    for r in rows:
+        key = tuple(sstr(r.get(b)) for b in by) + ((float(r["_time"]) - float(r["_time"]) % span,) if span else ())
+        g = groups.setdefault(key, {"n": 0, "t": []})
+        g["n"] += int(r.get("count") or 1)
+        g["t"].append(float(r["_time"]))
+    out = []
+    for key, g in groups.items():
+        row = dict(zip(by, key))
+        row[count] = g["n"]
+        if span:
+            row["_time"] = key[-1]
+        else:
+            row.update(first_seen=min(g["t"]), last_seen=max(g["t"]))
+        out.append(row)
+    return out
+
+
+def manual_hunts(fix):
+    data = json.load(open(os.path.join(ROOT, "build", "manual_hunts.json")))
+    hunts = {h["code"]: h for h in data["hunts"]}
+    problems = []
+    for h in data["hunts"]:
+        flat = " ".join(line.strip() for line in h["query"].split("\n"))
+        for bad, why in (("`", "macro"), ("$", "dollar sign"), ("\\", "backslash")):
+            if bad in flat:
+                problems.append("%s: %s" % (h["code"], why))
+        cmds = [seg.strip().split(None, 1)[0] for seg in split_top(flat, "|") if seg.strip()]
+        if cmds[:2] != ["tstats", "rename"] or not set(cmds[2:]) <= {"eval", "where", "stats", "table", "convert"}:
+            problems.append("%s: commands %s" % (h["code"], cmds))
+        for key in ("id", "title", "platform", "perspective", "signal", "telemetry", "triage", "caveat", "reference"):
+            if not (h.get(key) or "").strip():
+                problems.append("%s: %s missing" % (h["code"], key))
+    grouped = [c for g in data["groups"] for c in g["codes"]]
+    check("manual hunts: %d self-contained read-only searches, each in one group" % len(hunts),
+          not problems and sorted(grouped) == sorted(hunts) and len({h["id"] for h in data["hunts"]}) == len(hunts), "; ".join(problems[:5]))
+
+    def tail(code):
+        h = hunts[code]
+        text = " ".join(line.strip() for line in h["query"].split("\n")[h["head_lines"]:])
+        assert text.startswith("| "), text[:40]
+        return text[2:]
+
+    web = web_rows()
+    out = splx.run(tail("A1"), tstats(web, ["src", "dest", "http_user_agent"]), {})
+    want = sorted((r["src"], r["exp_named"]) for r in web if r["exp_named"] != "none")
+    check("hunt A1 finds the same requests as app search 10 (%d)" % len(want), sorted((r["src"], r["rule"]) for r in out) == want)
+    out = splx.run(tail("A2"), tstats(web, ["src", "dest", "http_method", "url"]), {})
+    want = sorted((r["src"], r["exp_const"]) for r in web if r["exp_const"] not in ("none", "cyberstrike.host.poison"))
+    check("hunt A2 finds the same requests as app search 11, except the one that needs the Host header (%d)" % len(want),
+          sorted((r["src"], r["rule"]) for r in out) == want, str(sorted(set(want) ^ {(r["src"], r["rule"]) for r in out}))[:200])
+    out = splx.run(tail("A3"), tstats(web, ["src", "dest", "http_user_agent"]), {})
+    want = sorted((r["src"], r["exp_art"]) for r in web if r["exp_art"] in ("family.ua.truncated", "family.ua.chrome_two_part"))
+    check("hunt A3 finds the cut-off and two-number browser strings only (%d)" % len(want), sorted((r["src"], r["rule"]) for r in out) == want)
+    out = splx.run(tail("B1"), tstats(fix["rows20"], ["src", "dest", "url"], span=900), {})
+    check("hunt B1 flags the source that probes six classes", [(r["src"], r["classes"], r["probing_requests"]) for r in out] == [("203.0.113.50", 6.0, 24.0)], str(out)[:200])
+    out = splx.run(tail("B2"), tstats(fix["rows21"], ["src", "dest", "http_user_agent", "url", "status"], span=300), {})
+    check("hunt B2 flags the scan spread over eight sources", [(r["http_user_agent"], r["sources"], r["requests"]) for r in out] == [("Fuzz Faster U Fool v2.1.0", 8.0, 160.0)], str(out)[:200])
+    out = splx.run(tail("C1"), tstats(fix["dns"], ["src", "query"], count="queries"), {})
+    check("hunt C1 counts the three callback names", [(r["src"], r["queries"]) for r in out] == [("10.0.0.5", 3.0)], str(out)[:200])
+    out = splx.run(tail("D1"), tstats(fix["px"], ["src", "dest", "http_user_agent", "url"], span=60), {})
+    check("hunt D1 flags the default-profile implant only", [r["src"] for r in out] == ["10.0.0.21"], str(out)[:200])
+    out = splx.run(tail("D2"), tstats(fix["eg"], ["src", "dest", "http_user_agent"]), {})
+    check("hunt D2 flags the three internal hosts", sorted(r["src"] for r in out) == ["10.0.0.31", "10.0.0.32", "10.0.0.34"], str(out)[:200])
+    procs = [dict(_time=r["_time"], dest=r["host"], user="www-data", process=r["host_text"]) for r in fix["ep"]]
+    out = splx.run(tail("E1"), tstats(procs, ["dest", "user", "process"], count="starts"), {})
+    check("hunt E1 flags the two Linux artefact command lines", sorted((r["dest"], r["rule"]) for r in out) ==
+          [("web01", "cyberstrike.linux.stage"), ("web02", "cyberstrike.linux.shm")], str(out)[:200])
+    return len(hunts)
+
+
+# ------------------------------------------------------------------------------------------------ mutation checks
+def mutations():
+    muts = [("aof_match_constants", "7919[ +]*[*]", "7918[ +]*[*]"), ("aof_match_constants", "pctst(tag", "pctsx(tag"),
+            ("aof_match_constants", 'aof_method="CSPROBE"', 'aof_method="CSPROBX"'), ("aof_match_constants", "191[*]193|<%=", "191[*]194|<%="),
+            ("aof_match_constants", "(^|[^a-z0-9])pstest", "pstest"), ("aof_match_constants", "([{(][ +]*191[*]193|", "(191[*]193|"),
+            ("aof_match_constants", "cs_upm[0-9a-f]{10}", "cs_up"), ("aof_match_constants", "m[0-9a-f]{10}[.]poison[.]test", "poison[.]test"),
+            ("aof_match_constants", "crlfm[0-9a-f]{10}", "crlfm"), ("aof_match_constants", "7919191[ +]*[|]", "7919192[ +]*[|]"),
+            ("aof_match_constants", "p=191[*]193[)]", "q=191[*]193[)]"), ("aof_match_constants", "/vv9x-nonexistent-9271", "/vv9x-nonexistent-9272"),
+            ("aof_match_named", 'aof_ua="pentestcode"', 'match(aof_ua,"pentestcode")'), ("aof_match_named", 'aof_ua="cyberstrike"', 'match(aof_ua,"cyberstrike")'),
+            ("aof_match_named", 'match(aof_ua,"redamon")', 'match(aof_ua,"redamom")'),
+            ("aof_match_named", "hexstrike-http-framework/1.0", "hexstrike-http-framework/2.0"), ("aof_match_named", '"^pentagi-installer/"', '"^pentagi-installer/1"'),
+            ("aof_match_artifacts", 'applewebkit/537.36","family.ua.truncated"', 'applewebkit/537.36 ","family.ua.truncated"'),
+            ("aof_match_artifacts", "chrome/[0-9]+[.][0-9]+ safari/", "chrome/[0-9]+[.]"),
+            ("aof_match_artifacts", 'aof_ua="mozilla/5.0"', 'match(aof_ua,"mozilla/5.0")'), ("aof_match_artifacts", "application/pdf", "application/pdx"),
+            ("aof_match_artifacts", 'match(aof_ua,"^mozilla/5[.]0 ") AND ', ""),
+            ("aof_norm", "urldecode(urldecode(aof_url))", "urldecode(aof_url)"), ("aof_norm", "lower(coalesce(http_user_agent", "upper(coalesce(http_user_agent"),
+            ("aof_norm", "upper(coalesce(http_method", "lower(coalesce(http_method"), ("aof_norm", 'lower(coalesce(http_host,site,""))', '""'),
+            ("aof_norm", 'lower(urldecode(coalesce(request_body,"")))', '""'), ("aof_norm", '"^[A-Za-z]+://[^/]+"', '"^nothing"'),
+            ("aof_rollup_core", "artifact_rules>=2", "artifact_rules>=3"), ("aof_rollup_core", 'post_hits>0,"high"', 'post_hits>0,"medium"'),
+            ("aof_rollup_core", "behaviour_rules>=2", "behaviour_rules>=1"), ("aof_rollup_core", 'named_hits>0,"medium"', 'named_hits>0,"low"'),
+            ("aof_rollup_core", 'named_hits>0 AND high_conf_hits>0,"high"', 'named_hits>0 AND high_conf_hits>0,"medium"'),
+            ("aof_rollup_core", 'artifact_hits>0 AND behaviour_hits>0,"medium"', 'artifact_hits>0 AND behaviour_hits>0,"low"'),
+            ("aof_rollup_core", "dc(art_rule) as artifact_rules", "sum(r_art) as artifact_rules"),
+            ("aof_rollup_core", "dc(beh_rule) as behaviour_rules", "sum(r_beh) as behaviour_rules"),
+            ("aof_rollup_core", ' OR aof_kind="named_client_egress"', ""), ("aof_rollup_core", ' OR aof_kind="host_artifact"', ""),
+            ("aof_rollup_core", 'aof_kind="beacon" OR ', ""), ("aof_rollup_core", ' OR aof_kind="callback"', ""),
+            ("aof_classes", "union[ +]+(all[ +]+)?select", "union[ +]+select"), ("aof_classes", "[#-%][{][0-9]+", "#[{][0-9]+"),
+            ("aof_classes", "[#-%][(](id|curl|echo)", "#[(](id|curl|echo)"), ("aof_classes", "(id|curl|wget|ping|nslookup|echo)[ +;|&]", "(id|curl|wget|ping|nslookup|echo)"),
+            ("aof_classes", "169[.]254[.]169[.]254", "169[.]254[.]169[.]253"), ("aof_classes", "<script|", "<scripts|"),
+            ("aof_classes", "[.][.]%2f|", ""), ("aof_classes", "set-cookie:|", ""),
+            ("aof_oob_match", '"[.](oast', '"(oast'), ("aof_oob_match", ")[.]+ \"", ")[.]\""), ("aof_oob_match", "lower(coalesce(query", "(coalesce(query"),
+            ("aof_oob_match", "oast[.]online|", ""),
+            ("aof_beacon_rule", " AND span>=300", ""), ("aof_beacon_rule", " AND beacon_requests=requests", ""),
+            ("aof_beacon_rule", ' OR match(aof_path,"^/file/")', ""), ("aof_beacon_rule", "beacon_requests>=10", "beacon_requests>=100"),
+            ("aof_beacon_rule", 'applewebkit/537.36" AND', 'applewebkit/537.36 (khtml" AND'),
+            ("aof_match_host", "[.]cs_(sock|in|out|pipe)_", "[.]cs"), ("aof_match_host", "cs_stage_[0-9]+", "stage_[0-9]+"),
+            ("aof_match_host", 'match(aof_host_txt,"x-session") AND ', ""), ("aof_match_host", ' AND match(aof_host_txt,"get-random -minimum 100000 -maximum 999999")', "")]
+    survived = []
+    for name, a, b in muts:
+        if MACROS[name].count(a) != 1:
+            survived.append("%s: text %r found %d times" % (name, a, MACROS[name].count(a)))
+            continue
+        m = dict(MACROS)
+        m[name] = MACROS[name].replace(a, b)
+        if selftests(m, quiet=True):
+            survived.append("%s: %r -> %r not noticed" % (name, a, b))
+    check("mutation: %d of %d deliberate faults are caught by the shipped self-tests" % (len(muts) - len(survived), len(muts)), not survived, "; ".join(survived[:6]))
+    return len(muts), len(survived)
+
+
+not_offline = lint()
+selftests()
+coverage()
+fixtures = detections()
+n_hunts = manual_hunts(fixtures)
+n_mut, n_surv = mutations()
+bad = [r for r in results if not r[1]]
+for name, ok, detail in results:
+    print(("PASS  " if ok else "FAIL  ") + name + ("" if ok else "\n        " + detail))
+print("\n%d checks, %d failed" % (len(results), len(bad)))
+json.dump({"checks": [{"name": n, "ok": o} for n, o, _ in results], "failed": len(bad), "mutations": n_mut, "mutations_survived": n_surv,
+           "not_executed_offline": not_offline, "manual_hunts": n_hunts, "searches": len(SEARCHES), "macros": len(MACROS), "rules": len(RULES),
+           "selftest_web_rows": len(TABLES["aof_selftest_web.csv"]), "selftest_hit_rows": len(TABLES["aof_selftest_hits.csv"])},
+          open(os.path.join(ROOT, "build", "validation.json"), "w"), indent=1)
+sys.exit(1 if bad else 0)
