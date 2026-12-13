@@ -10,7 +10,7 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 - **ARTEX** has its own field guide and machine-learning app: [`artex/`](artex/).
 
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
-> instance. The matching logic was executed offline on test rows (57 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
+> instance. The matching logic was executed offline on test rows (59 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
 
 ## The frameworks
@@ -39,7 +39,7 @@ ARTEX is covered separately: [`artex/README.md`](artex/README.md).
 
 ## Using it
 
-**Splunk.** Install `splunk/releases/aof_detections-0.1.0.tar.gz` (SHA-256 `4857b5ff796c7600481e0e9e79e217543ccde846108975ba06f2903a4718c38d`, 33,486 bytes) and follow the
+**Splunk.** Install `splunk/releases/aof_detections-0.1.0.tar.gz` (SHA-256 `57eda778ba657f88f4fbe7c04c454364b66a8896d3fa1529d5635286d080b0f6`, 33,692 bytes) and follow the
 [app README](splunk/aof_detections/README.md): self-tests first, then the data check, then the detections, then one alert.
 For a one-off look, paste a search from [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf); those write nothing.
 

@@ -519,7 +519,7 @@
     "anchor": "CyberStrikeAI/1.0",
     "generic": false,
     "logsrc": "web",
-    "note": "built-in web research fetcher",
+    "note": "web research module: its page reader always sends it, its HTTP request tool sends it when the caller sets no client string",
     "source_url": "https://github.com/Sycun/CyberStrikeAI/blob/01a030797a90aea53fa1542fead8a61acc93c376/internal/webresearch/http.go#L211"
    },
    {

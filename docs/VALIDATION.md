@@ -8,7 +8,7 @@
 | Detection searches | row-level logic run on positive rows and look-alikes (documentation addresses only) | pass |
 | Manual hunts | same rows as the app searches | 9 of 9 agree |
 | Deliberate faults | 66 single changes planted in the macros; the shipped self-tests must fail | 66 of 66 caught |
-| All of the above | `python3 tests/test_app.py` | 57 checks, 0 failed |
+| All of the above | `python3 tests/test_app.py` | 59 checks, 0 failed |
 | Splunk | not executed in any Splunk instance | open |
 | Splunk AppInspect | not run | open |
 | Real traffic of any framework | none captured, none generated | open |

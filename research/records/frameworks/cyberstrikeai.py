@@ -39,7 +39,8 @@ F.ind("ua", "Mozilla/5.0 (compatible; CyberStrikeAI-WebShell/1.0)", "victim", "h
       "web shell manager; each command is a POST form field or GET parameter, named cmd by default")
 F.ind("ua", "Mozilla/5.0 (compatible; CyberStrikeAI/1.0)", "operator", "high", "internal/websearch/search.go:175",
       "requests of the built-in web search client to the configured search API; not sent to a target", logsrc="proxy")
-F.ind("ua", "CyberStrikeAI/1.0", "victim", "medium", "internal/webresearch/http.go:211", "built-in web research fetcher")
+F.ind("ua", "CyberStrikeAI/1.0", "victim", "medium", "internal/webresearch/http.go:211",
+      "web research module: its page reader always sends it, its HTTP request tool sends it when the caller sets no client string")
 F.ind("ua", "CyberStrikeAI-ASM/1.0", "operator", "high", "internal/asm/arl.go:108",
       "client of an asset-management API; added in the continuation, absent from the original", logsrc="proxy")
 

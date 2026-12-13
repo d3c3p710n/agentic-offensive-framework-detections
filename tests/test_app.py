@@ -145,12 +145,16 @@ def lint():
             problems.append("search %s: must ship unscheduled or disabled" % name)
         if st.get("realtime_schedule") == "0":            # tiled: consecutive runs must neither overlap nor leave a gap
             e, l = re.match(r"^-(\d+)m@m$", st["dispatch.earliest_time"]), re.match(r"^-(\d+)m@m$", st["dispatch.latest_time"])
-            m15, m60 = re.match(r"^(?:(\d+)-59/15|\*/15) \* \* \* \*$", cron or ""), re.match(r"^(\d+) \* \* \* \*$", cron or "")
+            m15, m60 = re.match(r"^(\d+),(\d+),(\d+),(\d+) \* \* \* \*$", cron or ""), re.match(r"^(\d+) \* \* \* \*$", cron or "")
             if not (e and l and (m15 or m60)):
                 problems.append("search %s: tiled search with an unexpected schedule" % name)
             else:
                 period = 15 if m15 else 60
-                minute = int((m15 or m60).group(1) or 0)
+                minute = int((m15 or m60).group(1))
+                if m15 and [int(g) for g in m15.groups()] != [minute + 15 * k for k in range(4)]:
+                    problems.append("search %s: run minutes are not 15 minutes apart (%s)" % (name, cron))
+                if minute >= period:
+                    problems.append("search %s: first run minute is outside the first period (%s)" % (name, cron))
                 if int(e.group(1)) - int(l.group(1)) != period or (minute - int(l.group(1))) % period:
                     problems.append("search %s: windows do not tile (%s, %s, %s)" % (name, cron, st["dispatch.earliest_time"], st["dispatch.latest_time"]))
         for key in ("description", "dispatch.earliest_time", "dispatch.latest_time"):
@@ -562,7 +566,61 @@ def mutations():
     return len(muts), len(survived)
 
 
+def rule_sources(rules=None):
+    """A client-string or Accept rule cites source lines. Each cited line must belong to an indicator that the rule's
+    own condition accepts, so that a rule is never published with the source line of a different string. Returns the
+    list of problems; `rules` lets the caller hand in a deliberately wrong rule table."""
+    inds = {}
+    for r in TABLES["aof_indicators.csv"]:
+        inds.setdefault((r["upstream"], r["commit"][:10], r["source"]), []).append(r)
+    conds = {}
+    for macro in ("aof_match_named", "aof_match_artifacts"):
+        m = re.match(r"^eval \w+=case\((.*)\)$", MACROS[macro])
+        parts = split_top(m.group(1), ",") if m else []
+        assert parts and len(parts) % 2 == 0, "macro %s is not one case() of condition and rule pairs" % macro
+        for cond, rid in zip(parts[0::2], parts[1::2]):
+            conds[rid.strip().strip('"')] = cond.strip()
+    problems, seen = [], 0
+    for rule in (RULES if rules is None else rules):
+        cond = conds.get(rule["aof_rule"])
+        if cond is None:
+            continue
+        for ref in (rule["source_refs"] or "").split("; "):
+            m = re.match(r"^(\S+)@([0-9a-f]{10}) (\S+:\d+)$", ref)
+            cands = inds.get(m.groups(), []) if m else []
+            if not cands:
+                problems.append("%s: %r is not the source line of any indicator" % (rule["aof_rule"], ref))
+                continue
+            rows = []
+            for c in cands:
+                value = c["value"].lower()
+                if c["type"] == "header" and value.startswith("accept: "):
+                    rows.append({"aof_ua": "mozilla/5.0 placeholder", "aof_accept": value[len("accept: "):]})
+                elif c["type"] == "ua":
+                    rows.append({"aof_ua": value, "aof_accept": ""})
+            seen += 1
+            if not any(r["ok"] == 1 for r in splx.run("eval ok=if(%s,1,0)" % cond, rows, {})):
+                problems.append("%s: its condition rejects the string at %s (%s)" % (rule["aof_rule"], ref, "; ".join(c["value"][:50] for c in cands)))
+    return problems, seen
+
+
+def sources():
+    problems, seen = rule_sources()
+    check("rule sources: each of the %d source lines cited by a client-string or Accept rule belongs to a string that rule accepts" % seen,
+          not problems and seen > 0, "; ".join(problems[:4]))
+    # the same check must notice a rule that cites the line of a longer string which merely contains its own
+    wrong = [dict(r) for r in RULES]
+    donor = next(r for r in TABLES["aof_indicators.csv"] if r["type"] == "ua" and r["value"].lower().startswith("mozilla/5.0 (compatible; "))
+    for r in wrong:
+        if r["aof_rule"] == "family.ua.bare_mozilla":
+            r["source_refs"] = "%s@%s %s" % (donor["upstream"], donor["commit"][:10], donor["source"])
+    planted, _ = rule_sources(wrong)
+    check("rule sources: a rule that cites the line of a different, longer string is reported", len(planted) == 1 and "family.ua.bare_mozilla" in planted[0],
+          str(planted)[:200])
+
+
 not_offline = lint()
+sources()
 selftests()
 coverage()
 fixtures = detections()

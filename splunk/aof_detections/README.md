@@ -8,7 +8,7 @@ commit, and every rule names the file and line it comes from (`lookups/aof_rules
 
 > **Read this first.** None of the frameworks was run, and the SPL in this app has **not been executed inside a Splunk
 > instance**: none was available where it was built. The row-level logic of every search was executed offline with a small
-> model of SPL (57 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
+> model of SPL (59 checks, 66 deliberate faults all caught), which is not the same thing. Step 2 below
 > runs six self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
 > an attack: an approved penetration test with the same tool produces the same findings.
 
@@ -57,19 +57,19 @@ runs neither overlap nor leave a gap.
 
 | Report | Cron schedule | Time range |
 |---|---|---|
-| AOF - 10 - Detect - Client string hard-coded by a framework | `10-59/15 * * * *` | `-25m@m` to `-10m@m` |
-| AOF - 11 - Detect - Fixed probe constants in requests | `11-59/15 * * * *` | `-26m@m` to `-11m@m` |
-| AOF - 12 - Detect - Machine-written client strings and non-browser Accept values | `12-59/15 * * * *` | `-27m@m` to `-12m@m` |
-| AOF - 20 - Detect - Several vulnerability classes probed from one source | `13-59/15 * * * *` | `-28m@m` to `-13m@m` |
-| AOF - 21 - Detect - One scan spread over many sources | `14-59/15 * * * *` | `-29m@m` to `-14m@m` |
-| AOF - 22 - Detect - Probing followed by a connection back from the probed server | `2-59/15 * * * *` | `-32m@m` to `-17m@m` |
-| AOF - 23 - Detect - Out-of-band callback names resolved by servers | `1-59/15 * * * *` | `-31m@m` to `-16m@m` |
+| AOF - 10 - Detect - Client string hard-coded by a framework | `10,25,40,55 * * * *` | `-25m@m` to `-10m@m` |
+| AOF - 11 - Detect - Fixed probe constants in requests | `11,26,41,56 * * * *` | `-26m@m` to `-11m@m` |
+| AOF - 12 - Detect - Machine-written client strings and non-browser Accept values | `12,27,42,57 * * * *` | `-27m@m` to `-12m@m` |
+| AOF - 20 - Detect - Several vulnerability classes probed from one source | `13,28,43,58 * * * *` | `-28m@m` to `-13m@m` |
+| AOF - 21 - Detect - One scan spread over many sources | `14,29,44,59 * * * *` | `-29m@m` to `-14m@m` |
+| AOF - 22 - Detect - Probing followed by a connection back from the probed server | `2,17,32,47 * * * *` | `-32m@m` to `-17m@m` |
+| AOF - 23 - Detect - Out-of-band callback names resolved by servers | `1,16,31,46 * * * *` | `-31m@m` to `-16m@m` |
 | AOF - 30 - Detect - Implant with default profile on the egress proxy | `6 * * * *` | `-66m@m` to `-6m@m` |
-| AOF - 31 - Detect - Framework client strings leaving your own network | `4-59/15 * * * *` | `-34m@m` to `-19m@m` |
-| AOF - 32 - Detect - Host artefacts of generated post-exploitation scripts | `5-59/15 * * * *` | `-35m@m` to `-20m@m` |
-| AOF - 40 - Build - Site KPIs (every 15 min) | `3-59/15 * * * *` | `-33m@m` to `-18m@m` |
+| AOF - 31 - Detect - Framework client strings leaving your own network | `4,19,34,49 * * * *` | `-34m@m` to `-19m@m` |
+| AOF - 32 - Detect - Host artefacts of generated post-exploitation scripts | `5,20,35,50 * * * *` | `-35m@m` to `-20m@m` |
+| AOF - 40 - Build - Site KPIs (every 15 min) | `3,18,33,48 * * * *` | `-33m@m` to `-18m@m` |
 | AOF - 41 - Train - Site KPI density by hour of day (weekly) | `20 3 * * 0` | `-30d@d` to `@d` |
-| AOF - 42 - Detect - Site KPI outliers (AI Toolkit) | `8-59/15 * * * *` | `-8d@m` to `now` |
+| AOF - 42 - Detect - Site KPI outliers (AI Toolkit) | `8,23,38,53 * * * *` | `-8d@m` to `now` |
 | AOF - 50 - Alert - Source rollup (route this one to the SOC) | `*/15 * * * *` | `-24h@m` to `now` |
 
 Activity is flagged roughly 10 to 35 minutes after it happens.
@@ -171,7 +171,7 @@ give the roles read access to the summary index. Check the effective permissions
 | Check | Result |
 |---|---|
 | Source references of all 92 indicators, 55 tool defaults and 16 exposure facts re-read from the pinned commits | 0 mismatches |
-| Offline checks (`tests/test_app.py` in the source repository) | 57 of 57 pass |
+| Offline checks (`tests/test_app.py` in the source repository) | 59 of 59 pass |
 | Deliberate faults planted in the macros, caught by the shipped self-tests | 66 of 66 |
 | Executed in Splunk | no |
 | AppInspect | not run |

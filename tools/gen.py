@@ -20,7 +20,8 @@ APP_ID = "aof_detections"
 APP_LABEL = "Agentic Offensive Framework Detections"
 APP_VERSION = "0.1.0"
 PFX = "AOF - "
-TRUNC_UA = "mozilla/5.0 (windows nt 10.0; win64; x64) applewebkit/537.36"
+TRUNC_UA_ORIG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+TRUNC_UA = TRUNC_UA_ORIG.lower()
 
 
 # ---------------------------------------------------------------------------------------------- small helpers
@@ -43,10 +44,16 @@ def rx(lit):
 
 
 def find_ind(slug, value_part, type_=None):
+    """The one indicator of a framework that a rule is built on. An indicator whose value equals value_part wins;
+    otherwise exactly one indicator may contain it. More than one candidate stops the build, so that a rule can never
+    be published with the source line of a different indicator."""
     f = BY_SLUG[slug]
-    hits = [i for i in f["indicators"] if value_part in i["value"] and (type_ is None or i["type"] == type_)]
+    pool = [i for i in f["indicators"] if type_ is None or i["type"] == type_]
+    hits = [i for i in pool if i["value"] == value_part] or [i for i in pool if value_part in i["value"]]
     if not hits:
         raise SystemExit("rule refers to an indicator that is not in the records: %s / %r" % (slug, value_part))
+    if len(hits) > 1:
+        raise SystemExit("rule source is ambiguous: %s / %r matches %s" % (slug, value_part, [i["value"][:60] for i in hits]))
     return hits[0]
 
 
@@ -138,8 +145,8 @@ CONSTS = RULES[N0:]
 
 N1 = len(RULES)
 add_rule("family.ua.truncated", "artifact", "aof_ua=" + q(TRUNC_UA),
-         [("pentestagent", "AppleWebKit/537.36"), ("redamon", "AppleWebKit/537.36"), ("cyberstrikeai", "AppleWebKit/537.36"),
-          ("cyberstrike", "AppleWebKit/537.36", "ua")], "medium",
+         [("pentestagent", TRUNC_UA_ORIG, "ua"), ("redamon", TRUNC_UA_ORIG, "ua"), ("cyberstrikeai", TRUNC_UA_ORIG, "ua"),
+          ("cyberstrike", TRUNC_UA_ORIG, "ua")], "medium",
          "browser string that stops after the WebKit token; found hard-coded in four of the frameworks", generic=1)
 add_rule("family.ua.chrome_two_part", "artifact", 'match(aof_ua,"chrome/[0-9]+[.][0-9]+ safari/")',
          [("cai", "Chrome/124.0 Safari")], "medium", "Chrome version with two numbers where real Chrome sends four", generic=1)
@@ -165,7 +172,7 @@ ACC = RULES[N2:]
 
 N3 = len(RULES)
 add_rule("cyberstrikeai.beacon.paths", "beacon", "aof_beacon=1",
-         [("cyberstrikeai", "/check_in"), ("cyberstrikeai", "X-Implant-Token"), ("cyberstrikeai", "AppleWebKit/537.36")], "medium",
+         [("cyberstrikeai", "/check_in"), ("cyberstrikeai", "X-Implant-Token"), ("cyberstrikeai", TRUNC_UA_ORIG, "ua")], "medium",
          "outbound requests on the implant's default paths, at a steady rhythm, with the cut-off browser string", logsrc="proxy")
 add_rule("cyberstrike.linux.shm", "host_artifact", 'match(aof_host_txt,"/dev/shm/[.]cs_(sock|in|out|pipe)_[0-9]+")',
          [("cyberstrike", "/dev/shm/")], "medium", "shared-memory files of generated Linux exfiltration scripts", logsrc="endpoint")
@@ -353,9 +360,11 @@ SEARCHES = []   # dict(num, name, search, desc, cron, earliest, latest, kind)
 
 def every15(minute, lag):
     """Every 15 minutes at `minute`, reading the 15-minute window that ended `lag` minutes earlier. minute - lag is a
-    multiple of 15, so each window starts on a quarter hour and consecutive runs neither overlap nor leave a gap."""
+    multiple of 15, so each window starts on a quarter hour and consecutive runs neither overlap nor leave a gap.
+    The four run minutes are written out as a list. A range with a step (10-59/15) would mean the same on the Splunk
+    versions whose manual gives an example, but a list has only one reading, and a missed run is a 15-minute hole."""
     assert 0 <= minute < 15 and (minute - lag) % 15 == 0
-    return dict(cron="%s * * * *" % ("*/15" if minute == 0 else "%d-59/15" % minute), earliest="-%dm@m" % (lag + 15),
+    return dict(cron="%s * * * *" % ",".join(str(minute + 15 * k) for k in range(4)), earliest="-%dm@m" % (lag + 15),
                 latest="-%dm@m" % lag)
 
 
@@ -524,7 +533,7 @@ ss("42", "Detect - Site KPI outliers (AI Toolkit)",
         "table _time anomalous k_artifact k_payload_srcs k_constant model"),
    "Flags 15-minute periods in which the site sees unusually many machine-written client strings or multi-class probing sources "
    "for that hour of the day, and any period with a probe constant. A site-level early warning; the per-source searches say who.",
-   kind="rolling", cron="8-59/15 * * * *", earliest="-8d@m", latest="now")
+   kind="rolling", cron="8,23,38,53 * * * *", earliest="-8d@m", latest="now")
 ss("50", "Alert - Source rollup (route this one to the SOC)",
    pipe("`aof_rollup`", 'where tier="high" OR tier="medium"',
         "eval duration_min=round((last_seen-first_seen)/60,0)",
@@ -806,7 +815,6 @@ def selftest_host():
     return [dict(_time=T0 + i, host="host%02d" % i, host_text=t, exp_host=e) for i, (t, e) in enumerate(rows)]
 
 
-TRUNC_UA_ORIG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 assert TRUNC_UA_ORIG.lower() == TRUNC_UA
 
 # ---------------------------------------------------------------------------------------------- output
