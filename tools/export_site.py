@@ -29,9 +29,12 @@ def main(out):
     hunts = [{k: h[k] for k in ("id", "code", "reference", "title", "platform", "perspective", "signal", "telemetry", "query", "triage",
                                 "caveat", "frameworks")} for h in HUNTS["hunts"]]
     commit = subprocess.run(["git", "-C", ROOT, "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True).stdout.strip()
+    selftests = sorted(s["num"] for s in INFO["searches_list"] if s["num"] >= "90")
+    assert selftests == [str(n) for n in range(int(selftests[0]), int(selftests[-1]) + 1)], "the page names the self-test reports as a range"
     stats = {"frameworks": N["frameworks"], "indicators": N["indicators"], "rules": N["rules"], "reports": N["searches"], "hunts": N["hunts"],
              "checks": N["checks"], "faults": N["mutations"], "references": N["indicators"] + N["tools"] + N["exposure"],
-             "scheduled": sum(1 for s in INFO["searches_list"] if s["cron"]), "selftests": sum(1 for s in INFO["searches_list"] if s["num"] >= "90"),
+             "scheduled": sum(1 for s in INFO["searches_list"] if s["cron"]), "selftests": len(selftests),
+             "selftestFirst": selftests[0], "selftestLast": selftests[-1],
              "ownRules": sum(1 for f in FW if any(r["generic"] == "0" for r in rules_for(f["name"]))),
              "noRules": sum(1 for f in FW if not rules_for(f["name"]))}
     release = {"version": VERSION, "url": "/downloads/agentic-frameworks/" + REL["file"], "bytes": REL["bytes"], "sha256": REL["sha256"]}
