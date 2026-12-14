@@ -132,8 +132,9 @@ hunt("B1", "several-vulnerability-classes", "One source probes several vulnerabi
      "application or to several: SQL injection, cross-site scripting, path traversal, server-side request forgery, "
      "command injection, template injection, header injection.",
      "Accelerated Web model with the full URL including the query string. The class patterns read the URL after decoding "
-     "it twice; payloads in request bodies are not visible. The 15-minute windows start every five minutes, so the result "
-     "does not depend on where a burst falls on the clock; each source is listed once, with its largest window.",
+     "it twice; payloads in request bodies are not visible. The 15-minute windows start every five minutes, so probing "
+     "that lasts up to ten minutes is counted whole wherever it falls on the clock; each source is listed once, with the "
+     "largest counts of its windows.",
      "| tstats summariesonly=true count AS requests\n    FROM datamodel=Web.Web\n    BY Web.src Web.dest Web.url _time span=5m\n| rename Web.* AS *",
      ["eval aof_n=requests, aof_txt=" + TXT_EXPR] + CLASSES + [
          "where aof_payload>0",
@@ -153,9 +154,10 @@ hunt("B1", "several-vulnerability-classes", "One source probes several vulnerabi
      "App search 20; framework records, type behaviour", ["Shannon", "Pentest Swarm AI", "PentestCode", "CyberStrike"])
 
 hunt("B2", "scan-spread-over-sources", "One wordlist scan arrives from many sources", "Splunk CIM · Web", "Victim side",
-     "In five minutes at least five sources, each with five or more requests of which four in five are answered 404, "
-     "send 80 or more such requests to one application with the same client string. The missing paths are mostly different "
-     "ones (at least two different paths for every five requests) and no single source sends more than three fifths of them.",
+     "In five minutes at least five sources together send 80 or more requests that are answered 404 to one application "
+     "with the same client string. A source counts when at least five of its requests, and at least four in five of all "
+     "its requests, are answered 404. The missing paths are mostly different ones (at least two different paths for every "
+     "five of those requests) and no single source sends more than three fifths of them.",
      "Accelerated Web model with client address, receiving application, User-Agent, URL and status. The client address "
      "must be the real one, not your load balancer or CDN node.",
      "| tstats summariesonly=true count AS requests\n    FROM datamodel=Web.Web\n    BY Web.src Web.dest Web.http_user_agent Web.url Web.status _time span=5m\n| rename Web.* AS *",
@@ -168,8 +170,8 @@ hunt("B2", "scan-spread-over-sources", "One wordlist scan arrives from many sour
      "List the sources of that window and look them up: public proxy lists and anonymisation services are typical. "
      "Then look for the few paths that were answered with 200 or 403; those are what the scan found.",
      "A site behind a CDN or NAT sees one scan as many sources. A broken link checker with several workers can look "
-     "the same. Only sources whose own requests are mostly answered 404 are counted, so visitors with the same client "
-     "string do not change the result.",
+     "the same. Only sources whose own requests are mostly answered 404 are counted, so ordinary visitors with the same "
+     "client string do not change the result.",
      "App search 21; StrikeAgent record (rotating public proxies in live-target mode)", ["StrikeAgent AtkBrain-Flash"])
 
 hunt("C1", "callback-name-resolved", "A server resolves an out-of-band callback name", "Splunk CIM · Network Resolution", "Victim side",
@@ -191,8 +193,8 @@ hunt("D1", "implant-default-profile", "An implant with the default profile talks
      "Within one hour an internal host sends ten or more requests to one destination, only on the paths "
      "/check_in, /tasks, /result, /upload or /file/, with a browser string that stops after the WebKit token, and at "
      "least five minutes pass between its first and its last request. The hours start every half hour, so a session "
-     "that lies across a full hour is counted whole. The CONNECT lines that an inspecting proxy logs for each tunnel "
-     "are not counted as requests.",
+     "of up to 30 minutes is counted whole wherever it falls on the clock. The CONNECT lines that an inspecting proxy "
+     "logs for each tunnel are not counted as requests.",
      "Egress proxy logs in the Proxy dataset of the accelerated Web model with the full URL or path, the User-Agent, "
      "the internal client and the destination. The method is used to set CONNECT lines aside; rows without it are "
      "still read. TLS inspection is needed to see paths of HTTPS traffic.",

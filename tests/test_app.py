@@ -324,7 +324,7 @@ def detections():
     bursts = timed("aof_selftest_bursts.csv")
     out = run(body("20"), bursts)
     n_burst = sum(1 for k in flags if k[0] == "burst")
-    check("search 20 flags four classes within 15 minutes wherever they fall on the clock: on the shipped burst rows %d of %d sources" % (len(wanted("burst")), n_burst),
+    check("search 20 flags four classes that lie inside one 15-minute window, on a quarter-hour mark or between two: on the shipped burst rows %d of %d sources" % (len(wanted("burst")), n_burst),
           sorted({r["src"] for r in out}) == wanted("burst") and 0 < len(wanted("burst")) < n_burst, str(sorted({r["src"] for r in out})))
     quarter = {r["src"] for r in out if r["win"] % 900 == 0}
     check("search 20: two of those sources are in no window that starts on a quarter hour; only the windows in between hold all four classes",
