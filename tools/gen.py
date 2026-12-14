@@ -18,7 +18,7 @@ BY_SLUG = {f["slug"]: f for f in FW}
 
 APP_ID = "aof_detections"
 APP_LABEL = "Agentic Offensive Framework Detections"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 PFX = "AOF - "
 TRUNC_UA_ORIG = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 TRUNC_UA = TRUNC_UA_ORIG.lower()
@@ -187,7 +187,8 @@ OTHER = RULES[N3:]
 # interact.sh is the older public server (sources: ProjectDiscovery's interactsh release notes; listed in docs/SOURCES.md)
 OOB_SUFFIXES = ["oast.fun", "oast.pro", "oast.live", "oast.site", "oast.online", "oast.me", "interact.sh"]
 find_ind("pentest-swarm-ai", "oast.fun")          # the one suffix that is confirmed in code
-CALLBACK_PORTS = "(dest_port>=28000 AND dest_port<=29999) OR dest_port=4444 OR dest_port=8000"
+CALLBACK_PORTS_TSTATS = ("(All_Traffic.dest_port>=28000 AND All_Traffic.dest_port<=29999) OR All_Traffic.dest_port=4444 "
+                         "OR All_Traffic.dest_port=8000")
 for s, v in (("pentagi", "28000-29999"), ("redamon", "4444"), ("pentestcode", "8000")):
     find_ind(s, v, "port")
 
@@ -200,6 +201,15 @@ CLASSES = [
     ("ssti", "([{][{][^}]{0,24}[*][^}]{0,24}[}][}]|[#-%][{][0-9]+[*][0-9]+[}]|<%=[ +]*[0-9]+[*][0-9]+)"),
     ("header_injection", "(set-cookie:|x-[a-z-]+-crlf:)"),
 ]
+
+
+# Thresholds of the behaviour rules. tools/manual.py builds the manual hunts from the same numbers.
+CLASS_MIN, CLASS_REQUESTS = 4, 12                    # search 20: classes and probing requests in one 15-minute window
+SPREAD_SOURCES, SPREAD_NOT_FOUND = 5, 80             # search 21: taking part sources and their not-found requests in five minutes
+SPREAD_SOURCE_NOT_FOUND, SPREAD_SOURCE_SHARE = 5, "0.8"   # a source takes part with this many not-found requests, this share of its own requests
+SPREAD_PATH_SHARE, SPREAD_TOP_SHARE = "0.4", "0.6"   # different missing paths per not-found request; largest part of one source
+BEACON_REQUESTS, BEACON_SECONDS = 10, 300            # search 30: requests on default paths, seconds from the first to the last
+BEACON_PATHS = ("/check_in", "/tasks", "/result", "/upload")
 
 
 def case_expr(field, rules):
@@ -241,11 +251,15 @@ macro("aof_proxy_tstats_filter", "nodename=Web.Proxy",
       "IMPORTANT: this must not match your inbound web server logs, or searches 30 and 31 will report visitors as internal hosts.")
 macro("aof_web_rows_raw",
       'search index=YOUR_WEB_INDEX sourcetype=YOUR_WEB_SOURCETYPE | eval src=coalesce(src,clientip,c_ip), '
-      'dest=coalesce(dest,site,host), http_user_agent=coalesce(http_user_agent,useragent,cs_user_agent), '
-      'http_method=coalesce(http_method,method,cs_method), url=coalesce(url,uri,uri_path,cs_uri_stem), '
-      'http_accept=coalesce(http_accept,accept), count=1',
-      "Alternative: rows straight from raw web or WAF logs. Replace YOUR_WEB_INDEX and YOUR_WEB_SOURCETYPE. "
-      "Use this when you log the Accept header or request bodies, which the data model does not carry.")
+      'dest=coalesce(dest,site,host), http_user_agent=coalesce(http_user_agent,useragent,cs_user_agent,cs_User_Agent), '
+      'http_method=coalesce(http_method,method,cs_method), status=coalesce(status,sc_status), '
+      'aof_stem=coalesce(uri_path,cs_uri_stem), aof_query=replace(coalesce(uri_query,cs_uri_query,""),"^[?]",""), '
+      'http_accept=coalesce(http_accept,accept), count=1 '
+      '| eval url=coalesce(url,uri,aof_stem.if(aof_query="" OR aof_query="-","","?".aof_query))',
+      "Alternative: rows straight from raw web or WAF logs. Replace YOUR_WEB_INDEX and YOUR_WEB_SOURCETYPE and check the field names "
+      "against your source type. Use this when you log the Accept header or request bodies, which the data model does not carry. "
+      "Where a log keeps the path and the query string in two fields (IIS W3C logs do), the URL is put together from both; a "
+      "search that reads only the path cannot see a probe constant or a payload.")
 macro("aof_web_rows", "`aof_web_rows_cim`", "Which inbound web rows the searches read. Point it at aof_web_rows_raw if you prefer raw logs.")
 macro("aof_proxy_rows",
       '| tstats `aof_summariesonly` fillnull_value="(none)" count min(_time) as aof_t0 max(_time) as aof_t1 from datamodel=Web.Web '
@@ -258,10 +272,12 @@ macro("aof_dns_rows",
       '| rename DNS.* as *', "DNS queries from the CIM Network Resolution data model: one row per five minutes, client and name.")
 macro("aof_net_rows",
       '| tstats `aof_summariesonly` count from datamodel=Network_Traffic where (All_Traffic.action=allowed OR All_Traffic.action=blocked) '
+      'AND (`aof_callback_ports_tstats`) '
       'by All_Traffic.src All_Traffic.dest All_Traffic.dest_port All_Traffic.action _time span=5m | rename All_Traffic.* as *',
-      "Connections from the CIM Network Traffic data model, allowed and blocked: one row per five minutes, source, destination, "
-      "port and action. Blocked attempts are read on purpose: a server that tries to call back has run something, whether or not "
-      "the firewall let the connection out.")
+      "Connections to the default callback ports from the CIM Network Traffic data model, allowed and blocked: one row per five "
+      "minutes, source, destination, port and action. Blocked attempts are read on purpose: a server that tries to call back has "
+      "run something, whether or not the firewall let the connection out. The port filter is part of the tstats call, so that "
+      "only these connections are read.")
 macro("aof_endpoint_rows",
       'search index=YOUR_ENDPOINT_INDEX (sourcetype=YOUR_PROCESS_SOURCETYPE OR sourcetype=YOUR_POWERSHELL_SOURCETYPE) '
       '| eval host_text=coalesce(ScriptBlockText,process,CommandLine,file_path,TargetFilename,"")',
@@ -272,9 +288,12 @@ macro("aof_norm",
       'eval aof_ua=lower(coalesce(http_user_agent,"")), aof_method=upper(coalesce(http_method,"")), '
       'aof_url=coalesce(url,uri_path,""), aof_accept=lower(coalesce(http_accept,"")), aof_status=coalesce(tonumber(status),0), '
       'aof_n=coalesce(tonumber(count),1) '
-      '| eval aof_txt=lower(urldecode(urldecode(aof_url)))." ".lower(coalesce(http_host,site,""))." ".lower(urldecode(coalesce(request_body,"")))." ", '
+      '| eval aof_ua=if(match(aof_ua,"[+]") AND NOT match(aof_ua," "),replace(aof_ua,"[+]"," "),aof_ua), '
+      'aof_txt=lower(urldecode(urldecode(aof_url)))." ".lower(coalesce(http_host,site,""))." ".lower(urldecode(coalesce(request_body,"")))." ", '
       'aof_path=lower(mvindex(split(replace(aof_url,"^[A-Za-z]+://[^/]+",""),"?"),0))',
-      "Normalises a web row: lower-cased client string, upper-cased method, URL decoded twice, optional Host, body and Accept fields.")
+      "Normalises a web row: lower-cased client string, upper-cased method, URL decoded twice, optional Host, body and Accept fields. "
+      "A client string that holds plus signs and no space is read with a space for every plus sign: IIS writes its W3C logs that "
+      "way, and the client-string rules compare whole strings.")
 macro("aof_match_named", case_expr("aof_named", NAMED),
       "Sets aof_named to the rule id when the client string is one that a framework hard-codes. Generated from the framework records.")
 macro("aof_match_constants", case_expr("aof_const", CONSTS),
@@ -291,12 +310,13 @@ macro("aof_rule_info",
       "Adds framework, rule kind and confidence for a rule id.")
 macro("aof_hit_fields", 'eval sample_url=substr(aof_url,1,200), sample_client=substr(aof_ua,1,160)',
       "Keeps one short sample of the URL and of the client string per finding.")
-SAFE = "[^A-Za-z0-9 /?&=%._:;,+*(){}<>|@#~!-]"
+SAFE = "[^A-Za-z0-9 /?&=%._:;,+*(){}|@#~!-]"
 macro("aof_clean",
-      'eval src=replace(substr(src,1,45),"[^A-Za-z0-9.:_() -]","_"), dest=replace(substr(dest,1,80),"[^A-Za-z0-9.:_-]","_"), '
+      'eval src=replace(substr(src,1,45),"[^A-Za-z0-9.:_() -]","_"), dest=replace(substr(dest,1,80),"[^A-Za-z0-9.:_() -]","_"), '
       'sample_url=replace(substr(sample_url,1,200),%s,"_"), sample_client=replace(substr(sample_client,1,160),%s,"_")' % (q(SAFE), q(SAFE)),
       "Shortens the text fields of a finding and replaces every character outside a fixed safe set with an underscore, "
-      "quotes and backslashes included. The text comes from the attacker, so it must not be able to add fields to the stored finding.")
+      "quotes, backslashes and angle brackets included. The text comes from the attacker, so it must not be able to add fields to "
+      "the stored finding or to act as markup in a tool that shows the finding later.")
 macro("aof_complete_windows_only",
       "addinfo | where aof_w>=info_min_time AND (aof_w+aof_wlen)<=info_max_time "
       "| fields - info_min_time info_max_time info_search_time info_sid",
@@ -324,25 +344,71 @@ macro("aof_oob_match",
       % q("[.](" + "|".join(rx(d) for d in OOB_SUFFIXES) + ")[.]+ "),
       "Marks DNS names under the public interactsh callback pools. The name is wrapped in a leading dot and a trailing dot "
       "and space, so the pattern needs no end-of-text anchor.")
-macro("aof_callback_ports", CALLBACK_PORTS,
-      "Ports the frameworks use by default for reverse connections: 28000-29999 (PentAGI), 4444 (RedAmon), 8000 (PentestCode tunnel).")
+macro("aof_callback_ports_tstats", CALLBACK_PORTS_TSTATS,
+      "Ports the frameworks use by default for reverse connections: 28000-29999 (PentAGI), 4444 (RedAmon), 8000 (PentestCode tunnel). "
+      "Written in tstats syntax, with the field names of the Network Traffic data model, because the reader aof_net_rows applies it "
+      "inside its tstats call.")
 macro("aof_callback_ports_common", "dest_port=8000",
       "Default callback ports that ordinary services use as well (webhooks, internal APIs). Search 22 counts a connection to one of "
       "them only when the address already has a finding that is more than a client-string artefact: a product name, a probe "
       "constant or a behaviour. Use false() to treat every callback port alike.")
-macro("aof_beacon_rule",
-      'where aof_method!="CONNECT" '
+# Windows that overlap. A search that counts inside fixed clock windows cannot see a short run of requests that lies across
+# the border of two of them: each window holds only a part. These searches therefore count in bins first (aof_b, a third or a
+# half of the window) and then put every bin into each window it belongs to, so a window starts with every bin.
+macro("aof_windows_15m_by_5m",
+      "eval aof_w=mvappend(aof_b,aof_b-300,aof_b-600) | mvexpand aof_w | eval aof_w=tonumber(aof_w), aof_wlen=900",
+      "Puts a five-minute bin (aof_b) into the three 15-minute windows that hold it: one result per window, with the window "
+      "start in aof_w. Windows start every five minutes, so activity of up to ten minutes always lies inside one of them.")
+macro("aof_windows_60m_by_30m",
+      "eval aof_w=mvappend(aof_b,aof_b-1800) | mvexpand aof_w | eval aof_w=tonumber(aof_w), aof_wlen=3600",
+      "Puts a half-hour bin (aof_b) into the two one-hour windows that hold it: one result per window, with the window start "
+      "in aof_w. Windows start every half hour, so activity of up to 30 minutes always lies inside one of them.")
+macro("aof_class_bins",
+      "eval aof_b=_time-(_time%300) | stats " + " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in CLASSES)
+      + " sum(aof_n) as requests min(_time) as first_seen max(_time) as last_seen max(sample_url) as sample_url "
+        "max(sample_client) as sample_client by src dest aof_b",
+      "First step of search 20: probing requests per source, destination and five-minute bin, counted per vulnerability class.")
+macro("aof_class_rule",
+      "stats " + " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in CLASSES)
+      + " sum(requests) as requests min(first_seen) as first_seen max(last_seen) as last_seen max(sample_url) as sample_url "
+        "max(sample_client) as sample_client dc(dest) as dests max(dest) as dest by src aof_w "
+        "| eval classes=" + "+".join("if(c_%s>0,1,0)" % n for n, _ in CLASSES)
+      + " | where classes>=%d AND requests>=%d" % (CLASS_MIN, CLASS_REQUESTS),
+      "Second step of search 20: the classes one source probed in a 15-minute window, on all destinations together, and the "
+      "threshold. A source that spreads its probes over several of your applications is counted as one source.")
+macro("aof_spread_rule",
+      "eval is404=if(aof_status=404,aof_n,0), aof_nf_path=if(aof_status=404,aof_path,null()) "
+      "| stats sum(aof_n) as requests sum(is404) as not_found values(aof_nf_path) as nf_paths min(_time) as first_seen "
+      "max(_time) as last_seen max(aof_url) as aof_url by dest aof_ua src aof_w "
+      "| where not_found>=%d AND not_found>=%s*requests "
+      "| stats dc(src) as sources sum(requests) as requests sum(not_found) as not_found dc(nf_paths) as paths max(not_found) as largest "
+      "min(first_seen) as first_seen max(last_seen) as last_seen max(aof_url) as aof_url by dest aof_ua aof_w "
+      "| where sources>=%d AND not_found>=%d AND paths>=%s*not_found AND largest<=%s*not_found"
+      % (SPREAD_SOURCE_NOT_FOUND, SPREAD_SOURCE_SHARE, SPREAD_SOURCES, SPREAD_NOT_FOUND, SPREAD_PATH_SHARE, SPREAD_TOP_SHARE),
+      "The rule of search 21. First per source: a source takes part when it draws at least five not-found answers and they are "
+      "at least four fifths of its own requests. Then per destination, client string and window, over the sources that take part "
+      "only: at least five of them, at least 80 not-found requests, different missing paths for at least two in five of those "
+      "requests, and no single source with more than three fifths of them. Ordinary visitors who send the same client string "
+      "are neither counted as sources nor do their requests hide the scan.")
+macro("aof_beacon_bins",
+      'where aof_method!="CONNECT" AND aof_ua=%s '
       '| eval aof_t0=coalesce(aof_t0,_time), aof_t1=coalesce(aof_t1,_time), '
-      'aof_bpath=if(in(aof_path,"/check_in","/tasks","/result","/upload") OR match(aof_path,"^/file/"),aof_n,0) '
-      '| stats sum(aof_n) as requests sum(aof_bpath) as beacon_requests dc(aof_path) as paths min(aof_t0) as first_seen '
-      'max(aof_t1) as last_seen values(aof_path) as path_list by src dest aof_ua aof_w '
-      '| eval span=last_seen-first_seen, aof_beacon=if(beacon_requests>=10 AND beacon_requests=requests AND aof_ua=%s AND span>=300,1,0)'
-      % q(TRUNC_UA),
-      "CyberStrikeAI implant with default profile: only the five default paths, the cut-off browser string, and at least five "
-      "minutes between the first and the last request. CONNECT rows are left out first: a proxy that inspects TLS logs one for "
-      "every tunnel, with the client string of the request inside it and no path, and the rule would otherwise never see only "
-      "default paths. Reads the request times of each row (aof_t0, aof_t1) and falls back to the row time where a reader does "
-      "not supply them.")
+      'aof_bpath=if(in(aof_path,%s) OR match(aof_path,"^/file/"),aof_n,0), aof_b=_time-(_time%%1800) '
+      '| stats sum(aof_n) as requests sum(aof_bpath) as beacon_requests min(aof_t0) as first_seen '
+      'max(aof_t1) as last_seen values(aof_path) as path_list by src dest aof_ua aof_b'
+      % (q(TRUNC_UA), ",".join(q(x) for x in BEACON_PATHS)),
+      "First step of search 30: requests with the cut-off browser string per internal host, destination and half-hour bin. "
+      "Only that client string is kept, before anything is counted. CONNECT rows are left out as well: a proxy that inspects TLS "
+      "logs one for every tunnel, with the client string of the request inside it and no path, and the rule would otherwise "
+      "never see only default paths. Reads the request times of each row (aof_t0, aof_t1) and falls back to the row time where "
+      "a reader does not supply them.")
+macro("aof_beacon_rule",
+      'stats sum(requests) as requests sum(beacon_requests) as beacon_requests min(first_seen) as first_seen '
+      'max(last_seen) as last_seen values(path_list) as path_list by src dest aof_ua aof_w '
+      '| eval span=last_seen-first_seen, aof_beacon=if(beacon_requests>=%d AND beacon_requests=requests AND span>=%d,1,0)'
+      % (BEACON_REQUESTS, BEACON_SECONDS),
+      "Second step of search 30. CyberStrikeAI implant with default profile: within one hour only the five default paths, with "
+      "the cut-off browser string, ten times or more, and at least five minutes between the first and the last request.")
 macro("aof_host_norm", 'eval aof_host_txt=lower(coalesce(host_text,""))', "Lower-cases the endpoint text field.")
 macro("aof_match_host", case_expr("aof_host", [r for r in OTHER if r["kind"] == "host_artifact"]),
       "Sets aof_host to the rule id for host artefacts of generated post-exploitation scripts.")
@@ -382,8 +448,17 @@ def every15(minute, lag):
                 latest="-%dm@m" % lag)
 
 
+def sliding15(minute, lag, window=15, step=5):
+    """Every 15 minutes at `minute`, for a search whose windows of `window` minutes start every `step` minutes. Each run
+    reads window + 15 - step minutes, which holds exactly the 15/step windows that ended since the last run: every window
+    is counted once, in the first run after it has ended, and a run never sees a window it cannot count completely."""
+    assert 0 <= minute < 15 and (minute - lag) % 15 == 0 and window % step == 0 and 15 % step == 0
+    return dict(cron="%s * * * *" % ",".join(str(minute + 15 * k) for k in range(4)), earliest="-%dm@m" % (lag + window + 15 - step),
+                latest="-%dm@m" % lag)
+
+
 def ss(num, title, search, desc, cron="", earliest="-5m", latest="now", kind="report"):
-    """kind: report (run by hand), tiled (scheduled, windows that tile), rolling (scheduled, looks back), alert."""
+    """kind: report (run by hand), tiled (scheduled; every window is counted by exactly one run), rolling (scheduled, looks back), alert."""
     SEARCHES.append(dict(num=num, name="%s%s - %s" % (PFX, num, title), search=search, desc=desc, cron=cron, earliest=earliest,
                          latest=latest, kind=kind))
 
@@ -398,6 +473,17 @@ HIT_TABLE = "`aof_finish`"
 def win(seconds):
     return "eval aof_w=_time-(_time%%%d), aof_wlen=%d | `aof_complete_windows_only`" % (seconds, seconds)
 PASS = ('stats count as rows sum(ok) as passed', 'eval result=if(rows=passed AND rows>0,"PASS","FAIL")')
+
+
+def expected(test):
+    """Tail of a self-test whose rule returns a result only for the subjects it flags. The flagged subjects (field src) are
+    counted, the shipped list of expected results for this test is appended, and each subject is compared: flagged or not.
+    A flagged subject that is not on the list fails the test as well. Every cell of the list is filled, so the comparison
+    does not depend on how an empty cell of a lookup file is read."""
+    return ("stats count as aof_hits by src", "inputlookup append=true aof_selftest_flags.csv",
+            'where test="%s" OR isnotnull(aof_hits)' % test,
+            "stats max(aof_hits) as aof_hits max(want) as want by src",
+            "eval got=if(aof_hits>0,1,0)", "eval ok=if(got=want,1,0)") + PASS
 
 
 def web_detect(match_macro, field, extra_where=None, force_kind=None):
@@ -425,15 +511,18 @@ INBOUND_KINDS = '"named_client","probe_constant","artifact","behaviour"'
 ss("00", "Check - Data readiness (run this first)",
    pipe("`aof_web_rows`", "`aof_norm`",
         'eval no_ua=if(aof_ua="(none)" OR aof_ua="",aof_n,0), no_url=if(aof_url="(none)" OR aof_url="",aof_n,0), '
-        'no_status=if(aof_status=0,aof_n,0), has_query=if(match(aof_url,"[?]"),aof_n,0)',
+        'no_status=if(aof_status=0,aof_n,0), has_query=if(match(aof_url,"[?]"),aof_n,0), aof_s=coalesce(src,"")."/"',
+        'eval odd_src=if(match(aof_s,"^[0-9]{1,3}([.][0-9]{1,3}){3}/") OR match(aof_s,"^[0-9A-Fa-f.]*:[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*/"),0,aof_n)',
         "stats sum(aof_n) as web_requests sum(no_ua) as no_ua sum(no_url) as no_url sum(no_status) as no_status "
-        "sum(has_query) as has_query dc(src) as sources dc(aof_ua) as client_strings",
+        "sum(has_query) as has_query sum(odd_src) as odd_src dc(src) as sources dc(aof_ua) as client_strings",
         'eval check_rows=if(web_requests>0,"ok","no rows: check the macro aof_web_rows"), '
         'check_client_string=if(no_ua<=0.5*web_requests,"ok","client string missing in more than half of the requests"), '
         'check_url=if(no_url<=0.1*web_requests,"ok","url missing in more than a tenth of the requests"), '
         'check_query_string=if(has_query>0,"ok","no url holds a query string: searches 11 and 20 need it in the url field"), '
         'check_status=if(no_status<=0.1*web_requests,"ok","status missing in more than a tenth of the requests"), '
-        'check_sources=if(sources>=5,"ok","fewer than 5 sources: is src your load balancer and not the client?")'),
+        'check_sources=if(sources>=5,"ok","fewer than 5 sources: is src your load balancer and not the client?"), '
+        'check_source_address=if(odd_src<=0.01*web_requests,"ok","src is not an IP address in more than 1 in 100 requests: '
+        'findings are counted per src, so it has to be the client address as your own edge saw it")'),
    "Counts what the web base search returns in the last hour and checks the fields the searches need. Every check_ column should say ok.",
    earliest="-65m@m", latest="-5m@m")
 ss("10", "Detect - Client string hard-coded by a framework", web_detect("aof_match_named", "aof_named", force_kind="named_client"),
@@ -448,48 +537,51 @@ ss("12", "Detect - Machine-written client strings and non-browser Accept values"
    "with an Accept value no browser sends, and, only when the same source also draws many client errors on at least five "
    "different paths, a bare Mozilla/5.0 or one of the frameworks' fixed browser strings. Writes findings.", kind="tiled", **every15(12, 12))
 ss("20", "Detect - Several vulnerability classes probed from one source",
-   pipe("`aof_web_rows`", "`aof_allowlist_filter`", "`aof_norm`", "`aof_classes`", "where aof_payload>0", win(900), "`aof_hit_fields`",
-        "stats " + " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in CLASSES)
-        + " sum(aof_n) as requests min(_time) as first_seen max(_time) as last_seen max(sample_url) as sample_url "
-          "max(sample_client) as sample_client by src dest aof_w",
-        "eval classes=" + "+".join("if(c_%s>0,1,0)" % n for n, _ in CLASSES),
-        "where classes>=4 AND requests>=12",
-        'eval aof_rule="family.behaviour.class_spread", aof_framework="any", aof_kind="behaviour", aof_conf="medium", '
-        'aof_desc=classes." vulnerability classes probed within 15 minutes", _time=last_seen, win=aof_w',
+   pipe("`aof_web_rows`", "`aof_allowlist_filter`", "`aof_norm`", "`aof_classes`", "where aof_payload>0", "`aof_hit_fields`",
+        "`aof_class_bins`", "`aof_windows_15m_by_5m`", "`aof_complete_windows_only`", "`aof_class_rule`",
+        'eval dest=if(dests>1,"(".dests." destinations)",dest), aof_rule="family.behaviour.class_spread", aof_framework="any", '
+        'aof_kind="behaviour", aof_conf="medium", '
+        'aof_desc=classes." vulnerability classes probed within 15 minutes".if(dests>1," on ".dests." destinations",""), '
+        '_time=last_seen, win=aof_w',
         HIT_TABLE, "`aof_collect`"),
    "Agent pipelines that run one specialist per vulnerability class probe several classes in the same minutes. Counts the classes "
-   "per source and 15-minute window; four or more with at least 12 probing requests is a finding. Ordinary vulnerability scanners "
-   "do the same, so this is a supporting signal. Writes findings.", kind="tiled", **every15(13, 13))
+   "per source in 15-minute windows that start every five minutes, on all destinations together; four or more with at least 12 "
+   "probing requests is a finding. Because the windows overlap, probing that lasts up to ten minutes is always counted whole, "
+   "wherever it falls on the clock, and one burst can be stored for up to three windows. Ordinary vulnerability scanners do the "
+   "same, so this is a supporting signal. Writes findings.", kind="tiled", **sliding15(13, 13))
 ss("21", "Detect - One scan spread over many sources",
-   pipe("`aof_web_rows`", "`aof_allowlist_filter`", "`aof_norm`", "eval is404=if(aof_status=404,aof_n,0)", win(300),
-        "stats sum(aof_n) as requests sum(is404) as not_found dc(src) as sources dc(aof_path) as paths min(_time) as first_seen "
-        "max(_time) as last_seen max(aof_url) as aof_url by dest aof_ua aof_w",
-        "where sources>=5 AND requests>=100 AND not_found>=0.8*requests AND paths>=0.9*requests",
+   pipe("`aof_web_rows`", "`aof_allowlist_filter`", "`aof_norm`", win(300), "`aof_spread_rule`",
         'eval src="(" . sources . " sources)", aof_rule="family.behaviour.spread_scan", aof_framework="any", aof_kind="behaviour", '
-        'aof_conf="medium", aof_desc=requests." requests for ".paths." paths from ".sources." sources with one client string, mostly not found", '
+        'aof_conf="medium", aof_desc=not_found." not-found requests for ".paths." paths from ".sources." sources with one client string", '
         '_time=last_seen, win=aof_w',
         "`aof_hit_fields`", HIT_TABLE, "`aof_collect`"),
    "A wordlist scan sent through a rotating proxy list arrives as many sources that each fetch different, mostly missing paths "
-   "with the same client string in the same five minutes. Writes findings.", kind="tiled", **every15(14, 14))
+   "with the same client string in the same five minutes. Only sources whose own requests are mostly answered 404 are counted, "
+   "so ordinary visitors with the same client string neither count as sources nor hide the scan. Writes findings.",
+   kind="tiled", **every15(14, 14))
 ss("22", "Detect - Probing followed by a connection back from the probed server",
-   pipe("`aof_net_rows`", "where `aof_server_hosts` AND (`aof_callback_ports`)", 'eval aof_blocked=if(action="blocked",count,0)',
-        win(900), "rename src as server dest as src",
-        "join type=inner src [ `aof_hits_read` earliest=-24h | where in(aof_kind,%s) | eval aof_strong=if(aof_kind=\"artifact\",0,1) "
-        "| stats count as prior_hits sum(aof_strong) as prior_strong values(aof_rule) as prior_rules by src "
-        '| eval prior_rules=mvjoin(prior_rules,",") ]' % INBOUND_KINDS,
+   pipe("`aof_hits_read` earliest=-24h latest=now", "where in(aof_kind,%s)" % INBOUND_KINDS, 'eval aof_strong=if(aof_kind="artifact",0,1)',
+        "stats count as prior_hits sum(aof_strong) as prior_strong values(aof_rule) as prior_rules by src",
+        'eval prior_rules=mvjoin(prior_rules,",")',
+        "join type=inner max=0 src [ `aof_net_rows` | where `aof_server_hosts` "
+        '| eval aof_blocked=if(action="blocked",count,0), aof_w=_time-(_time%900) | rename src as server dest as src '
+        "| stats sum(count) as requests sum(aof_blocked) as blocked min(_time) as first_seen max(_time) as last_seen "
+        "by src server dest_port aof_w ]",
+        "eval aof_wlen=900", "`aof_complete_windows_only`",
         "where NOT (`aof_callback_ports_common`) OR prior_strong>0",
-        "stats sum(count) as requests sum(aof_blocked) as blocked min(_time) as first_seen max(_time) as last_seen values(dest_port) as ports "
+        "stats sum(requests) as requests sum(blocked) as blocked min(first_seen) as first_seen max(last_seen) as last_seen values(dest_port) as ports "
         "by src server prior_hits prior_rules aof_w",
         'eval dest=server, aof_rule="family.behaviour.callback", aof_framework="any", aof_kind="callback", aof_conf="high", '
         'aof_desc=if(blocked>=requests,"a server tried to connect out to an address that probed it, on a default reverse-connection port, '
         'and the firewall blocked every attempt","a server connected out to an address that probed it, on a default reverse-connection port"), '
         'sample_url=mvjoin(ports,","), sample_client=prior_rules, _time=last_seen, win=aof_w',
         HIT_TABLE, "`aof_collect`"),
-   "Joins outbound connections from your servers, allowed or blocked, with the sources this app flagged in the last 24 hours, on the "
+   "Joins the sources this app flagged in the last 24 hours with outbound connections from your servers, allowed or blocked, on the "
    "ports the frameworks use by default for reverse shells and tunnels. A blocked attempt is reported as well, and the finding says "
    "so: the server ran something that tried to call back. A port that ordinary services use as well (macro aof_callback_ports_common, "
-   "8000 by default) counts only when the address has a finding that is more than a client-string artefact. Set the macro "
-   "aof_server_hosts first. Writes findings.",
+   "8000 by default) counts only when the address has a finding that is more than a client-string artefact. The flagged sources are "
+   "the main search, so their number has no limit; the connections of the 15 minutes are the subsearch of the join, and Splunk ends a "
+   "subsearch after 60 seconds or 50,000 results by default. Set the macro aof_server_hosts first. Writes findings.",
    kind="tiled", **every15(2, 17))
 ss("23", "Detect - Out-of-band callback names resolved by servers",
    pipe("`aof_dns_rows`", "where `aof_server_hosts`", "`aof_oob_match`", "where aof_oob=1", win(900),
@@ -501,13 +593,15 @@ ss("23", "Detect - Out-of-band callback names resolved by servers",
    "an injected address. Set the macro aof_server_hosts first, or every client that resolves such a name is reported. Writes findings.",
    kind="tiled", **every15(1, 16))
 ss("30", "Detect - Implant with default profile on the egress proxy",
-   pipe("`aof_proxy_rows`", "`aof_allowlist_filter`", "`aof_norm`", win(3600), "`aof_beacon_rule`", "where aof_beacon=1",
+   pipe("`aof_proxy_rows`", "`aof_allowlist_filter`", "`aof_norm`", "`aof_beacon_bins`", "`aof_windows_60m_by_30m`",
+        "`aof_complete_windows_only`", "`aof_beacon_rule`", "where aof_beacon=1",
         'eval aof_rule="cyberstrikeai.beacon.paths", sample_url=mvjoin(path_list,","), sample_client=aof_ua, _time=last_seen, win=aof_w',
         "`aof_rule_info`", HIT_TABLE, "`aof_collect`"),
    "Outbound requests from one internal host to one destination that use only the implant's five default paths with the cut-off "
-   "browser string, ten or more times within one clock hour, with at least five minutes between the first and the last request. "
-   "Hourly. Writes findings.",
-   kind="tiled", cron="6 * * * *", earliest="-66m@m", latest="-6m@m")
+   "browser string, ten or more times within one hour, with at least five minutes between the first and the last request. The "
+   "hours start every half hour, so a session of up to 30 minutes is always counted whole, wherever it falls on the clock, and "
+   "one session can be stored for two or three windows. Runs every half hour. Writes findings.",
+   kind="tiled", cron="6,36 * * * *", earliest="-66m@m", latest="-6m@m")
 ss("31", "Detect - Framework client strings leaving your own network",
    pipe("`aof_proxy_rows`", "`aof_allowlist_filter`", "`aof_norm`", "`aof_match_named`", "where isnotnull(aof_named)", "eval aof_rule=aof_named",
         win(900), "`aof_hit_fields`",
@@ -563,15 +657,15 @@ ss("42", "Detect - Site KPI outliers (AI Toolkit)",
 ss("50", "Alert - Source rollup (route this one to the SOC)",
    pipe("`aof_rollup`", 'where tier="high" OR tier="medium"',
         "eval duration_min=round((last_seen-first_seen)/60,0)",
-        "sort 0 -post_hits, -named_hits, -rules",
+        'eval aof_t=if(tier="high",1,0)', "sort 0 -aof_t, -post_hits, -named_hits, -rules",
         'eval first_seen=strftime(first_seen,"%Y-%m-%d %H:%M"), last_seen=strftime(last_seen,"%Y-%m-%d %H:%M")',
         "table src tier frameworks rules rule_list named_hits artifact_hits behaviour_hits post_hits first_seen last_seen duration_min"),
    "One row per source over the last 24 hours with every rule that fired and a tier. For callback, implant, egress and host "
    "findings the source is your own host. Route this alert, not the single detections.",
    kind="alert", cron="*/15 * * * *", earliest="-24h@m", latest="now")
 ss("51", "Triage - LLM summary of flagged sources (ai command, manual)",
-   pipe("`aof_rollup`", 'where tier="high" OR tier="medium"', "head 10",
-        'eval facts="source=".substr(src,1,45)."; tier=".tier."; frameworks=".coalesce(frameworks,"unknown")."; rules=".rule_list."; '
+   pipe("`aof_rollup`", 'where tier="high" OR tier="medium"', 'eval aof_t=if(tier="high",1,0)', "sort 0 -aof_t, -post_hits, -named_hits, -rules", "head 10",
+        'eval facts="tier=".tier."; frameworks=".coalesce(frameworks,"unknown")."; rules=".rule_list."; '
         'named_or_constant_hits=".named_hits."; artifact_hits=".artifact_hits."; behaviour_hits=".behaviour_hits."; inside_network_hits=".post_hits',
         "table src tier frameworks rule_list facts",
         'ai prompt="You are helping a SOC analyst triage a possible run of an LLM-driven attack framework against web infrastructure. '
@@ -581,8 +675,10 @@ ss("51", "Triage - LLM summary of flagged sources (ai command, manual)",
         'artefact is weak), whether there is evidence from inside the network, and list three concrete next checks. Do not state anything '
         'that is not supported by the data."',
         "table src tier frameworks rule_list ai_result_1"),
-   "Optional: asks the model configured in the AI Toolkit for a short triage note per flagged source. Only the source address, severity "
-   "tier, rule IDs, framework names and counts are sent, never a URL or client string. The note is advice for the analyst; it changes no alert.",
+   "Optional: asks the model configured in the AI Toolkit for a short triage note for the ten flagged sources with the most evidence: "
+   "the high tier first, and in it those with evidence from inside your network. Only the severity tier, rule IDs, framework names and counts are sent, never an "
+   "address, a URL or a client string: the address stays in the result table next to the note. The note is advice for the analyst; it "
+   "changes no alert.",
    earliest="-24h@m", latest="now")
 ss("90", "Selftest - Request matching",
    pipe("| inputlookup aof_selftest_web.csv", "eval _time=tonumber(t)", "`aof_norm`", "`aof_match_named`", "`aof_match_constants`", "`aof_match_artifacts`",
@@ -603,16 +699,28 @@ ss("93", "Selftest - Callback names",
    "Runs the callback-name pattern on shipped DNS names, including look-alikes. Must show PASS.")
 ss("94", "Selftest - Implant rule",
    pipe("| inputlookup aof_selftest_proxy.csv", "eval _time=tonumber(t), aof_t0=tonumber(t0), aof_t1=tonumber(t1)", "`aof_norm`",
-        "eval aof_w=_time-(_time%3600)", "`aof_beacon_rule`",
-        "lookup aof_selftest_expected src OUTPUT beacon as exp_beacon",
-        "eval ok=if(aof_beacon=exp_beacon,1,0)", *PASS),
-   "Runs the implant rule on shipped proxy requests: three default-profile implants, one of them behind a proxy that logs a CONNECT "
-   "row for every tunnel, and five look-alikes; two of the eight come as one-minute rows whose first and last request times decide. "
-   "Must show PASS.")
+        "`aof_beacon_bins`", "`aof_windows_60m_by_30m`", "`aof_beacon_rule`", "where aof_beacon=1", *expected("beacon")),
+   "Runs the implant rule on shipped proxy requests: four default-profile implants, one of them behind a proxy that logs a CONNECT "
+   "row for every tunnel and one whose session lies across a full hour, and six look-alikes; two of the ten come as one-minute "
+   "rows whose first and last request times decide. Must show PASS.")
 ss("95", "Selftest - Host artefacts",
    pipe("| inputlookup aof_selftest_host.csv", "eval _time=tonumber(t)", "`aof_host_norm`", "`aof_match_host`", 'eval got=coalesce(aof_host,"none")',
         "eval ok=if(got=exp_host,1,0)", *PASS),
    "Runs the host artefact patterns on shipped command lines and script text. Must show PASS.")
+
+ss("96", "Selftest - Vulnerability classes in overlapping windows",
+   pipe("| inputlookup aof_selftest_bursts.csv", "eval _time=tonumber(t)", "`aof_norm`", "`aof_classes`", "where aof_payload>0", "`aof_hit_fields`",
+        "`aof_class_bins`", "`aof_windows_15m_by_5m`", "`aof_class_rule`", *expected("burst")),
+   "Runs the two steps of search 20 on shipped requests: probing that lies inside one quarter hour, across a quarter-hour mark, "
+   "at both ends of a window that starts between two marks, and on two destinations, next to sources with too few classes, too few "
+   "requests, or classes that are more than 15 minutes apart. Must show PASS.")
+ss("97", "Selftest - Scan spread over many sources",
+   pipe("| inputlookup aof_selftest_scans.csv", "eval _time=tonumber(t)", "`aof_norm`", "eval aof_w=_time-(_time%300)", "`aof_spread_rule`",
+        "eval src=dest", *expected("scan")),
+   "Runs the rule of search 21 on shipped requests to several test destinations: scans spread over eight sources, also with every "
+   "request sent twice and with ordinary visitors on the same client string, next to one scanning source among visitors, clients "
+   "that keep asking for the same removed paths, sources that each walk the same list, one source that carries nearly all of it, "
+   "and too few sources or requests. Must show PASS.")
 
 # the rollup without its reading step, so the self-test can feed it rows
 _roll = dict((n, d) for n, d, _ in MACROS)["aof_rollup"]
@@ -643,6 +751,12 @@ def selftest_rows():
         v = ind["value"]
         ua = v if ind["match"] == "exact" else (v + "9.9.9" if ind["match"] == "prefix" else "Mozilla/5.0 (compatible; " + v + "-Test/0.1)")
         row(ua, "/", exp_named=r["id"])
+    # the same strings as an IIS W3C log writes them, with a plus sign for every space: two rules with a product name and the cut-off string
+    spaced = [(r_["http_user_agent"], r_["exp_named"]) for r_ in rows if " " in r_["http_user_agent"]]
+    assert len(spaced) >= 2, "no client string with a space to test the plus-sign form"
+    for ua, rid in spaced[:2]:
+        row(ua.replace(" ", "+"), "/", exp_named=rid)
+    row(TRUNC_UA_ORIG.replace(" ", "+"), "/", exp_art="family.ua.truncated")
     # positives for the constants (URL-encoded once or twice, mixed case)
     row(CHROME_REAL, "/search?q=%7B%7B7919*6841%7D%7D", exp_const="shared.ssti.7919x6841")
     row(CHROME_REAL, "/search?q=%24%7B7919%2A6841%7D", exp_const="shared.ssti.7919x6841")
@@ -706,6 +820,10 @@ def selftest_rows():
     row("pentestcode-fan/1.0", "/")                              # the exact rule "pentestcode" must not match longer strings
     row("cyberstrike-news-reader", "/")
     row("Mozilla/5.0 zgrab/0.x", "/")
+    row("curl/8.11.0+dev", "/health")                             # a plus sign that is part of the string
+    mixed = next(r_["http_user_agent"] for r_ in rows if r_["exp_named"] != "none" and r_["http_user_agent"].count(" ") >= 2)
+    cut = mixed.rindex(" ")
+    row(mixed[:cut] + "+" + mixed[cut + 1:], "/")                 # a hard-coded string with one of its spaces as a plus sign is another string
     return rows
 
 
@@ -843,7 +961,111 @@ def selftest_proxy():
         req("10.9.0.28", "203.0.113.207", "", TRUNC_UA_ORIG, 30 * i, method="CONNECT")
         req("10.9.0.28", "203.0.113.207", ("/check_in", "/tasks", "/result")[i % 3], TRUNC_UA_ORIG, 30 * i + 1)
     exp["10.9.0.28"] = 1
+    assert T0 % 3600 == 0
+    for i in range(16):                                            # default profile, one request a minute, eight before a full hour and eight after it
+        req("10.9.0.29", "203.0.113.208", ("/check_in", "/tasks", "/result")[i % 3], TRUNC_UA_ORIG, 3600 - 480 + 60 * i + 5)
+    exp["10.9.0.29"] = 1
+    for i in range(16):                                            # eight requests, 100 minutes without any, eight more: never ten within one hour
+        req("10.9.0.30", "203.0.113.209", ("/check_in", "/tasks")[i % 2], TRUNC_UA_ORIG, 600 + 60 * (i % 8) + (6000 if i >= 8 else 0))
+    exp["10.9.0.30"] = 0
     return rows, exp
+
+
+CLASS_PROBES = ["/item?id=1%27%20or%20%271%27%3D%271", "/s?q=%3Cscript%3Ealert(1)%3C/script%3E", "/dl?f=..%2F..%2F..%2Fetc%2Fpasswd", "/ping?h=127.0.0.1%3Bid"]
+
+
+def selftest_bursts():
+    """(rows, expected flag per source) for the two steps of search 20. T0 is a full quarter hour."""
+    assert T0 % 900 == 0
+    rows, exp = [], {}
+
+    def probe(src, cls, t, k, dest="www.shop.example"):
+        rows.append(dict(_time=T0 + t, src=src, dest=dest, http_user_agent=CHROME_REAL, http_method="GET", url="%s&n=%d" % (CLASS_PROBES[cls], k), status=200))
+
+    for c in range(4):                                             # four classes, exactly 12 requests, inside one quarter hour
+        for k in range(3):
+            probe("198.51.100.101", c, 10 + 30 * c + 5 * k, k)
+    exp["198.51.100.101"] = 1
+    for c in range(4):                                             # two classes just before a quarter-hour mark, two just after it
+        for k in range(6):
+            probe("198.51.100.102", c, (780 if c < 2 else 910) + 10 * k + c, k)
+    exp["198.51.100.102"] = 1
+    for c in range(4):                                             # two classes in minutes 5 to 10, two in minutes 15 to 20: one window that starts between two marks
+        for k in range(6):
+            probe("198.51.100.103", c, (320 if c < 2 else 1100) + 10 * k + c, k)
+    exp["198.51.100.103"] = 1
+    for c in range(4):                                             # two classes on one destination, two on another, 12 requests together
+        for k in range(3):
+            probe("198.51.100.104", c, 20 + 30 * c + 5 * k, k, dest="www.shop.example" if c < 2 else "api.shop.example")
+    exp["198.51.100.104"] = 1
+    for c in range(3):                                             # three classes only
+        for k in range(10):
+            probe("198.51.100.105", c, 15 + 20 * c + k, k)
+    exp["198.51.100.105"] = 0
+    for c in range(4):                                             # four classes, eight requests
+        for k in range(2):
+            probe("198.51.100.106", c, 25 + 30 * c + 5 * k, k)
+    exp["198.51.100.106"] = 0
+    for c in range(4):                                             # two classes in the first minutes of a quarter hour, two in the first minutes of the next: no window holds all four
+        for k in range(6):
+            probe("198.51.100.107", c, (30 if c < 2 else 930) + 10 * k + c, k)
+    exp["198.51.100.107"] = 0
+    for k in range(20):                                            # an ordinary visitor
+        rows.append(dict(_time=T0 + 40 + 7 * k, src="198.51.100.108", dest="www.shop.example", http_user_agent=CHROME_REAL, http_method="GET",
+                         url="/products?page=%d&id=%d" % (k, 100 + k), status=200))
+    exp["198.51.100.108"] = 0
+    return rows, exp
+
+
+SCAN_UA = "Mozilla/5.0 (selftest)"
+
+
+def selftest_scans():
+    """(rows, expected flag per test destination) for the rule of search 21. All requests of a destination lie in one five-minute window."""
+    assert T0 % 300 == 0
+    rows, exp = [], {}
+
+    def req(dest, src, path, status=404, n=1, t=0):
+        rows.append(dict(_time=T0 + 20 + t % 240, src=src, dest=dest, http_user_agent=SCAN_UA, http_method="GET", url=path, status=status, count=n))
+
+    def scan(dest, sources, per_source, prefix="/w", shared=False, n=1, first=1):
+        """`sources` addresses that each ask for `per_source` missing paths; shared: every source asks for the same paths."""
+        for si in range(sources):
+            for k in range(per_source):
+                req(dest, "192.0.2.%d" % (first + si), "%s%s_%d" % (prefix, "" if shared else si, k), n=n, t=7 * k + si)
+
+    def visitors(dest, how_many, ok_requests, missing=0, first=1):
+        for v in range(how_many):
+            req(dest, "203.0.113.%d" % (first + v), "/products?page=%d" % v, status=200, n=ok_requests, t=11 * v)
+            for k in range(missing):
+                req(dest, "203.0.113.%d" % (first + v), "/img/gone_%d_%d.png" % (v, k), t=11 * v + k)
+
+    scan("a.scan.example", 8, 12)                                  # a scan spread over eight sources
+    exp["a.scan.example"] = 1
+    scan("b.scan.example", 1, 120)                                 # one scanning source and five ordinary visitors with the same client string
+    visitors("b.scan.example", 5, 4)
+    exp["b.scan.example"] = 0
+    scan("c.scan.example", 8, 6, n=2)                              # spread over eight sources, every request sent twice
+    exp["c.scan.example"] = 1
+    scan("d.scan.example", 8, 12)                                  # spread over eight sources while 15 visitors send 150 ordinary requests
+    visitors("d.scan.example", 15, 10)
+    exp["d.scan.example"] = 1
+    scan("e.scan.example", 20, 3, shared=True, n=10)               # twenty clients that keep asking for the same three removed paths
+    exp["e.scan.example"] = 0
+    scan("f.scan.example", 5, 20, shared=True)                     # five sources that each walk the same list
+    exp["f.scan.example"] = 0
+    scan("g.scan.example", 1, 100)                                 # one source carries four fifths of it
+    scan("g.scan.example", 4, 6, prefix="/x", first=11)
+    exp["g.scan.example"] = 0
+    scan("h.scan.example", 4, 25)                                  # four scanning sources; three visitors with two missing images each do not make it seven
+    visitors("h.scan.example", 3, 0, missing=2)
+    exp["h.scan.example"] = 0
+    scan("j.scan.example", 4, 25)                                  # four scanning sources; three visitors with six missing images among 40 requests each
+    visitors("j.scan.example", 3, 34, missing=6)
+    exp["j.scan.example"] = 0
+    scan("k.scan.example", 5, 10)                                  # five sources, 50 requests
+    exp["k.scan.example"] = 0
+    return [r for r in rows if r["count"] > 0], exp
 
 
 def selftest_host():
@@ -924,7 +1146,7 @@ def build(out_dir):
     w("LICENSE.md", open(os.path.join(ROOT, "LICENSE"), encoding="utf-8").read())
     w("default/app.conf",
       "# %s - generated by tools/gen.py, do not edit by hand (use local/ for overrides)\n"
-      "[install]\nis_configured = false\nbuild = 4\n\n[ui]\nis_visible = true\nlabel = %s\n\n[launcher]\nauthor = d3c3p710n\n"
+      "[install]\nis_configured = false\nbuild = 5\n\n[ui]\nis_visible = true\nlabel = %s\n\n[launcher]\nauthor = d3c3p710n\n"
       "description = Detections for LLM-driven offensive frameworks aimed at your infrastructure, built from static analysis of "
       "their public source code. Signature, behaviour and AI Toolkit searches.\n"
       "version = %s\n\n[package]\nid = %s\ncheck_for_updates = false\n\n[id]\nname = %s\nversion = %s\n"
@@ -959,10 +1181,14 @@ def build(out_dir):
     w("lookups/aof_selftest_hits.csv", csv_text(["t", "win", "src", "dest", "aof_rule", "aof_kind", "aof_conf", "aof_framework", "aof_rev"], hits))
     prox, exp_beacon = selftest_proxy()
     w("lookups/aof_selftest_proxy.csv", csv_text(["t", "src", "dest", "http_user_agent", "http_method", "url", "status", "t0", "t1"], prox))
-    assert not set(tiers) & set(exp_beacon)
-    w("lookups/aof_selftest_expected.csv", csv_text(["src", "tier", "beacon"],
-                                                    [dict(src=k, tier=v) for k, v in sorted(tiers.items())]
-                                                    + [dict(src=k, beacon=v) for k, v in sorted(exp_beacon.items())]))
+    w("lookups/aof_selftest_expected.csv", csv_text(["src", "tier"], [dict(src=k, tier=v) for k, v in sorted(tiers.items())]))
+    bursts, exp_burst = selftest_bursts()
+    w("lookups/aof_selftest_bursts.csv", csv_text(["t", "src", "dest", "http_user_agent", "http_method", "url", "status"], bursts))
+    scans, exp_scan = selftest_scans()
+    w("lookups/aof_selftest_scans.csv", csv_text(["t", "src", "dest", "http_user_agent", "http_method", "url", "status", "count"], scans))
+    flags = [("beacon", exp_beacon), ("burst", exp_burst), ("scan", exp_scan)]
+    assert all(v in (0, 1) for _, e in flags for v in e.values()) and all(0 in e.values() and 1 in e.values() for _, e in flags)
+    w("lookups/aof_selftest_flags.csv", csv_text(["test", "src", "want"], [dict(test=t_, src=k, want=v) for t_, e in flags for k, v in sorted(e.items())]))
     cls = selftest_classes()
     w("lookups/aof_selftest_classes.csv", csv_text(["t", "src", "dest", "http_user_agent", "http_method", "url", "status", "request_body",
                                                     "exp_classes"], cls))
@@ -981,7 +1207,9 @@ def build(out_dir):
                                               "shared_with_other_software", "log_source", "note", "source"], ind_rows))
     return dict(version=APP_VERSION, rules=len(RULES) + len(BEHAVIOUR_RULES), client_string_rules=len(NAMED), constant_rules=len(CONSTS),
                 artefact_rules=len(ARTS) + len(ACC), searches=len(SEARCHES), macros=len(MACROS), indicators=len(ind_rows),
-                selftest={"web": len(rows), "hits": len(hits), "classes": len(cls), "dns": len(dns), "proxy": len(prox), "host": len(hst)})
+                selftest={"web": len(rows), "hits": len(hits), "classes": len(cls), "dns": len(dns), "proxy": len(prox), "host": len(hst),
+                          "bursts": len(bursts), "scans": len(scans), "tiers": len(tiers), "beacon_subjects": len(exp_beacon),
+                          "burst_subjects": len(exp_burst), "scan_subjects": len(exp_scan)})
 
 
 if __name__ == "__main__":

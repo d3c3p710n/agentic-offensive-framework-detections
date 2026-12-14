@@ -5,14 +5,15 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 
 - **17 framework dossiers** in [`frameworks/`](frameworks/), each from a static reading of the public source at a pinned commit.
 - **92 indicators**, every one with the file and line it comes from: [`data/indicators.csv`](data/indicators.csv), [`data/frameworks.json`](data/frameworks.json).
-- **A Splunk app**, `aof_detections` 0.2.0: 22 reports (52 rules; signature, behaviour, callback, AI Toolkit and LLM triage searches). Source in [`splunk/aof_detections/`](splunk/aof_detections/), package in [`splunk/releases/`](splunk/releases/).
+- **A Splunk app**, `aof_detections` 0.3.0: 24 reports (52 rules; signature, behaviour, callback, AI Toolkit and LLM triage searches). Source in [`splunk/aof_detections/`](splunk/aof_detections/), package in [`splunk/releases/`](splunk/releases/).
 - **9 manual hunts**, read-only and self-contained: [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf).
 - **ARTEX** has its own field guide and machine-learning app: [`artex/`](artex/).
 
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
-> instance. The matching logic was executed offline on test rows (79 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
+> instance. The matching logic was executed offline on test rows (105 checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
 > The searches were also measured on two days of synthetic logs in which the frameworks' traffic is modelled from the records,
-> and changed where that showed a gap: [docs/EFFICACY.md](docs/EFFICACY.md).
+> and changed where that showed a gap: [docs/EFFICACY.md](docs/EFFICACY.md). They were then reviewed from the attacker's side
+> and changed again: [docs/REVIEW.md](docs/REVIEW.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
 
 ## The frameworks
@@ -41,7 +42,7 @@ ARTEX is covered separately: [`artex/README.md`](artex/README.md).
 
 ## Using it
 
-**Splunk.** Install `splunk/releases/aof_detections-0.2.0.tar.gz` (SHA-256 `d4c493c4c5a3cf5909a96054cd47fe8530e9268e5889666cab1ef4cc49e9b035`, 37,023 bytes) and follow the
+**Splunk.** Install `splunk/releases/aof_detections-0.3.0.tar.gz` (SHA-256 `cb62b103e85384744b580cff51071a81ffb869e1446a5be6612a87a985aafc3b`, 48,980 bytes) and follow the
 [app README](splunk/aof_detections/README.md): self-tests first, then the data check, then the detections, then one alert.
 For a one-off look, paste a search from [`splunk/manual_hunts.conf`](splunk/manual_hunts.conf); those write nothing.
 
@@ -65,6 +66,7 @@ every cited line from that commit and fails when the expected text is not there 
 The Splunk app is generated from the records ([`tools/`](tools/)), so a rule cannot exist without a checked reference.
 Details: [docs/METHOD.md](docs/METHOD.md). Coverage per framework: [docs/COVERAGE.md](docs/COVERAGE.md).
 What the searches do on synthetic logs, and what was changed because of it: [docs/EFFICACY.md](docs/EFFICACY.md).
+What a review of the searches from the attacker's side found, and what was changed because of it: [docs/REVIEW.md](docs/REVIEW.md).
 
 The same content is presented at https://threatdossier.com/agentic-frameworks/.
 

@@ -15,6 +15,7 @@ from common import (APP, B, FW, HUNTS, INFO, KIND_LABEL, KIND_SEARCH, LOGSRC, N,
 
 OUT = ROOT
 REL = json.load(open(os.path.join(B, "release.json")))
+SELFTESTS = sorted(s["num"] for s in INFO["searches_list"] if s["num"] >= "90")
 SITE = "https://threatdossier.com"
 # The README links to the reader's page only once that page is live; until then the link would lead nowhere.
 SITE_LIVE = True
@@ -124,7 +125,8 @@ in web, proxy, DNS, firewall and endpoint logs, where in its source code that co
 > **Status.** Nothing in this repository was produced by running a framework, and the SPL has not been executed in a Splunk
 > instance. The matching logic was executed offline on test rows ({N['checks']} checks). See [docs/VALIDATION.md](docs/VALIDATION.md).
 > The searches were also measured on two days of synthetic logs in which the frameworks' traffic is modelled from the records,
-> and changed where that showed a gap: [docs/EFFICACY.md](docs/EFFICACY.md).
+> and changed where that showed a gap: [docs/EFFICACY.md](docs/EFFICACY.md). They were then reviewed from the attacker's side
+> and changed again: [docs/REVIEW.md](docs/REVIEW.md).
 > A match is a lead for an analyst. Approved penetration tests use the same tools and produce the same matches.
 
 ## The frameworks
@@ -159,6 +161,7 @@ every cited line from that commit and fails when the expected text is not there 
 The Splunk app is generated from the records ([`tools/`](tools/)), so a rule cannot exist without a checked reference.
 Details: [docs/METHOD.md](docs/METHOD.md). Coverage per framework: [docs/COVERAGE.md](docs/COVERAGE.md).
 What the searches do on synthetic logs, and what was changed because of it: [docs/EFFICACY.md](docs/EFFICACY.md).
+What a review of the searches from the attacker's side found, and what was changed because of it: [docs/REVIEW.md](docs/REVIEW.md).
 
 {SITE_NOTE}## Licence
 
@@ -258,9 +261,11 @@ def validation():
 | What | How | Result |
 |---|---|---|
 | Source references | every cited line re-read from the pinned commit | {N['indicators'] + N['tools'] + N['exposure']} references, 0 mismatches |
-| Generated app | lint: no dollar signs or backslashes in SPL, every macro defined and used, every lookup shipped, schedules tile without gap or overlap | pass |
-| Self-test reports 90 to 95 | run with the offline SPL model on the shipped test rows | 6 of 6 `PASS` |
+| Generated app | lint: no dollar signs or backslashes in SPL, every macro defined and used, every lookup shipped, each report's time range holds exactly the windows that ended since its last run | pass |
+| Self-test reports {SELFTESTS[0]} to {SELFTESTS[-1]} | run with the offline SPL model on the shipped test rows | {len(SELFTESTS)} of {len(SELFTESTS)} `PASS` |
 | Detection searches | row-level logic run on positive rows and look-alikes (documentation addresses only) | pass |
+| Scheduled runs | searches 11, 20, 21 and 30 executed run by run, each with the time range the scheduler would give it; the runs together must store every window once and the same findings as one pass over the whole time | pass |
+| Review from the attacker's side | constructed cases against 0.2.0, the changes of 0.3.0 and a second run of the measurements | see [REVIEW.md](REVIEW.md) |
 | Synthetic logs | two days of logs of a fictional company written with EvidenceForge, with framework traffic modelled from the records and benign look-alikes; the shipped search text run on them with the offline model, tuned on day 1 and reported on day 2 | see [EFFICACY.md](EFFICACY.md) |
 | Reports with no offline run | {" and ".join(VAL["reports_without_offline_run"])}: they rest on `fit` and `apply`, which the model cannot run | open until run in Splunk |
 | Rule sources | every rule cites file-and-line references of recorded indicators; for client-string and `Accept` rules the cited string must satisfy the rule's own condition | {VAL["rule_source_lines"]} lines cited, {VAL["rule_source_lines_matched"]} strings matched |
@@ -275,7 +280,7 @@ def validation():
 
 `tools/splmini.py` and `tools/splx.py` implement a subset of SPL in Python, written from the Splunk documentation: `eval`,
 `where`, `stats`, `eventstats`, `streamstats`, `sort`, `dedup`, `lookup`, `inputlookup`, `rename`, `table`, `fields`, `head`,
-`addinfo`, `convert` and the eval functions the app uses. It exists to catch logic errors early. It is not Splunk, and a
+`addinfo`, `convert`, `mvexpand` and the eval functions the app uses. It exists to catch logic errors early. It is not Splunk, and a
 difference between the two is possible. That is why the app ships self-test reports: they run the real macros on the same
 test rows inside Splunk and compare with the same expected results.
 
@@ -285,9 +290,15 @@ Commands the offline model does not implement: {', '.join('`%s`' % c for c in cm
 """, "| Report | Not executed |", "|---|---|"]
     for name, v in off.items():
         o.append("| %s | %s |" % (md_cell(name), ", ".join("`%s`" % c for c in v)))
-    o += ["", "For `join` and `append` the test runs both sides with the model and combines them in Python.", "",
+    o += ["", "For `join` and `append` the test runs both sides with the model and combines them in Python. The reader of search 22 filters on "
+          "the callback ports inside its `tstats` call; the test applies the same condition, with the data model prefix taken off, to "
+          "its rows. That `tstats` accepts the condition as written is not tested.", "",
+          "Three things the model assumes about Splunk carry the changes of 0.3.0, and reports 94, 96 and 97 are there to confirm them "
+          "in a real instance: `mvexpand` gives one result per value of a field built with `mvappend`; `values()` and `dc()` over a "
+          "field that holds several values count each value; and `inputlookup append=true` adds the rows of a lookup file to the "
+          "results so far.", "",
           "## What would close the open rows", "",
-          "1. Install the app in a Splunk instance and run reports 90 to 95.",
+          "1. Install the app in a Splunk instance and run reports %s to %s." % (SELFTESTS[0], SELFTESTS[-1]),
           "2. Run report 00 and the detections on real web logs for a week and review what they flag.",
           "3. Run one framework at a time against a lab target you own and compare its traffic with its dossier.",
           "4. Run AppInspect on the package."]
@@ -302,8 +313,19 @@ def sources():
           "- ProjectDiscovery, interactsh: default public servers `oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me` "
           "(https://github.com/projectdiscovery/interactsh and https://projectdiscovery.io/blog/interactsh-v1, 24 January 2022); `interact.sh` is the "
           "older public server.",
-          "- Splunk, Search Reference, `tstats` (child datasets with `nodename`): "
+          "- Splunk, Search Reference, `tstats` (child datasets with `nodename`, `fillnull_value`, comparisons in the WHERE clause): "
           "https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.4/search-commands/tstats",
+          "- Splunk, Search Reference, `join` (the subsearch of a join keeps 50,000 results and runs for 60 seconds by default; `max=0`): "
+          "https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.4/search-commands/join",
+          "- Splunk, Search Manual, About subsearches (a time range written in the main search does not apply to a subsearch): "
+          "https://help.splunk.com/en/splunk-enterprise/search/search-manual/9.3/subsearches/about-subsearches",
+          "- Splunk, Search Manual, Specify time modifiers in your search (a time range in a saved search overrides the one it is run with): "
+          "https://help.splunk.com/en/splunk-enterprise/search/search-manual/9.3/specify-time-ranges/specify-time-modifiers-in-your-search",
+          "- Splunk, Search Reference, `mvexpand`: "
+          "https://help.splunk.com/en/splunk-cloud-platform/spl-search-reference/10.4.2604/search-commands/mvexpand",
+          "- Client strings in IIS W3C logs carry a plus sign for every space: Screaming Frog, An SEO's Guide To W3C Log Files, "
+          "https://www.screamingfrog.co.uk/an-seos-guide-to-w3c-log-files/ ; field names: Microsoft, W3C Logging, "
+          "https://learn.microsoft.com/windows/desktop/Http/w3c-logging",
           "- Splunk AI Toolkit documentation: DensityFunction, `fit`, `apply`, the `ai` command.",
           "- Splunk Common Information Model: Web, Network Resolution, Network Traffic, Endpoint."]
     return "\n".join(o)

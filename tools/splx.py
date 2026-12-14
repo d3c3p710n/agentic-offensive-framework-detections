@@ -22,6 +22,36 @@ def _floor(v):
     return None if n is None else float(math.floor(n))
 
 
+@fn("mvappend")
+def _mvappend(*vals):
+    """All values of the arguments as one multivalue field; an argument that is null adds nothing."""
+    out = []
+    for v in vals:
+        out.extend(splmini.as_list(v))
+    return splmini.from_list(out)
+
+
+@fn("mvcount")
+def _mvcount(v):
+    n = len(splmini.as_list(v))
+    return float(n) if n else None
+
+
+def cmd_mvexpand(rows, text):
+    """mvexpand <field>: one result per value of the field; a result in which the field has one value or none passes unchanged."""
+    field = text.strip()
+    if not re.fullmatch(r"\w+", field):
+        raise ValueError("only `mvexpand <field>` is modelled")
+    out = []
+    for r in rows:
+        v = r.get(field)
+        if isinstance(v, list):
+            out.extend(dict(r, **{field: x}) for x in v)
+        else:
+            out.append(r)
+    return out
+
+
 def cmd_rename(rows, text):
     pairs = re.findall(r"(\w+)\s+as\s+(\w+)", text)
     if not pairs or re.search(r"[*]", text):
@@ -74,7 +104,7 @@ def cmd_head(rows, text):
 
 
 def run(spl, rows, macros, lookups=None, tables=None):
-    """Like splmini.run, with `rename` and `head` added. macros: {name: definition} (macros without arguments)."""
+    """Like splmini.run, with `rename`, `head`, `addinfo`, `convert` and `mvexpand` added. macros: {name: definition} (macros without arguments)."""
     rows = [dict(r) for r in rows]
     text = expand_macros(spl, as_macro_map(macros))
     cmds = {"stats": splmini.cmd_stats, "streamstats": splmini.cmd_streamstats, "sort": splmini.cmd_sort,
@@ -82,7 +112,8 @@ def run(spl, rows, macros, lookups=None, tables=None):
             "fields": splmini.cmd_fields, "table": splmini.cmd_table, "untable": splmini.cmd_untable,
             "eventstats": splmini.cmd_eventstats, "dedup": splmini.cmd_dedup,
             "inputlookup": splmini.make_inputlookup_cmd(tables or {}),
-            "lookup": splmini.make_lookup_cmd(lookups or {}), "rename": cmd_rename, "head": cmd_head, "addinfo": cmd_addinfo, "convert": cmd_convert}
+            "lookup": splmini.make_lookup_cmd(lookups or {}), "rename": cmd_rename, "head": cmd_head, "addinfo": cmd_addinfo, "convert": cmd_convert,
+            "mvexpand": cmd_mvexpand}
     for seg in split_top(text, "|"):
         seg = seg.strip()
         if not seg:
@@ -103,4 +134,4 @@ def expand(text, macros):
 
 
 OFFLINE_CMDS = {"stats", "streamstats", "sort", "eval", "where", "fillnull", "fields", "table", "untable", "eventstats",
-                "dedup", "inputlookup", "lookup", "rename", "head", "addinfo", "convert"}
+                "dedup", "inputlookup", "lookup", "rename", "head", "addinfo", "convert", "mvexpand"}

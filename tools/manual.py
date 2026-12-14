@@ -19,6 +19,10 @@ PATH_EXPR = 'lower(mvindex(split(replace(url,"^[A-Za-z]+://[^/]+",""),"?"),0))'
 assert PATH_EXPR.replace("url", "aof_url") in M["aof_norm"]
 TXT_EXPR = 'lower(urldecode(urldecode(url)))." "'
 CTIME = "convert ctime(first_seen) ctime(last_seen)"
+# IIS writes the client string with a plus sign for every space; the hunts read it the way the app does
+UA_PLUS = 'eval aof_ua=if(match(aof_ua,"[+]") AND NOT match(aof_ua," "),replace(aof_ua,"[+]"," "),aof_ua)'
+assert UA_PLUS[len("eval "):] in M["aof_norm"]
+UA_EVAL = ["eval aof_ua=lower(http_user_agent)", UA_PLUS]
 
 
 def case_lines(field, rules):
@@ -44,8 +48,18 @@ def names(rules):
     return sorted({n for r in rules for n in r["frameworks"].split(" | ")})
 
 
-CLASSES, BEACON, OOB = segs("aof_classes"), segs("aof_beacon_rule"), segs("aof_oob_match")
+CLASSES, OOB = segs("aof_classes"), segs("aof_oob_match")
+BEACON = segs("aof_beacon_bins") + segs("aof_windows_60m_by_30m") + segs("aof_beacon_rule")
 N_CLASSES = len(gen.CLASSES)
+CLS_SUMS = " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in gen.CLASSES)
+CLS_COUNT = "+".join("if(c_%s>0,1,0)" % n for n, _ in gen.CLASSES)
+# the hunts repeat the thresholds of the app's behaviour rules; the build stops if the app's macros say something else
+assert "where classes>=%d AND requests>=%d" % (gen.CLASS_MIN, gen.CLASS_REQUESTS) in M["aof_class_rule"]
+SPREAD_SOURCE = "where not_found>=%d AND not_found>=%s*requests" % (gen.SPREAD_SOURCE_NOT_FOUND, gen.SPREAD_SOURCE_SHARE)
+SPREAD_GROUP = "where sources>=%d AND not_found>=%d AND paths>=%s*not_found AND largest<=%s*not_found" % (
+    gen.SPREAD_SOURCES, gen.SPREAD_NOT_FOUND, gen.SPREAD_PATH_SHARE, gen.SPREAD_TOP_SHARE)
+assert SPREAD_SOURCE in M["aof_spread_rule"] and M["aof_spread_rule"].endswith(SPREAD_GROUP)
+assert "aof_b-300" in M["aof_windows_15m_by_5m"] and "aof_b-600" in M["aof_windows_15m_by_5m"] and "_time%300" in M["aof_class_bins"]
 
 WEB = "| tstats summariesonly=true count AS requests min(_time) AS first_seen max(_time) AS last_seen\n    FROM datamodel=Web.Web"
 PROXY = WEB + "\n    WHERE nodename=Web.Proxy"
@@ -74,8 +88,8 @@ hunt("A1", "hard-coded-client-string", "A client string that a framework hard-co
      "Proxy, WAF or web server request logs mapped to the accelerated Web model with the original User-Agent, the client "
      "address and the receiving application. Select the time window before running.",
      WEB + "\n    BY Web.src Web.dest Web.http_user_agent\n| rename Web.* AS *",
-     ["eval aof_ua=lower(http_user_agent)", NAMED_LINES, "where isnotnull(rule)", CTIME,
-      "table dest src http_user_agent rule requests first_seen last_seen"],
+     UA_EVAL + [NAMED_LINES, "where isnotnull(rule)", CTIME,
+                "table dest src http_user_agent rule requests first_seen last_seen"],
      "Find the requests in the original access logs. Compare the application, time and source with your approved "
      "assessments, then look at the response codes and at what the same source did before and after.",
      "A client chooses its own User-Agent, and several frameworks tell the model to avoid identifiable names. A match is a "
@@ -105,8 +119,8 @@ hunt("A3", "machine-written-browser-string", "A browser string that no browser s
      "four. Both forms are written by hand into the code of several frameworks.",
      "Accelerated Web model with the original User-Agent, client address and receiving application.",
      WEB + "\n    BY Web.src Web.dest Web.http_user_agent\n| rename Web.* AS *",
-     ["eval aof_ua=lower(http_user_agent)", ART_LINES, "where isnotnull(rule)", CTIME,
-      "table dest src http_user_agent rule requests first_seen last_seen"],
+     UA_EVAL + [ART_LINES, "where isnotnull(rule)", CTIME,
+                "table dest src http_user_agent rule requests first_seen last_seen"],
      "Look at what else the source requested in the same minutes: probing paths, error codes, sign-in attempts. "
      "Check whether an in-house script or monitor sends the same string.",
      "Other software copies these shortened strings too. On their own they show an automated client, not an attack "
@@ -114,18 +128,24 @@ hunt("A3", "machine-written-browser-string", "A browser string that no browser s
      "App search 12; framework records marked as shared with other software", names(STRONG))
 
 hunt("B1", "several-vulnerability-classes", "One source probes several vulnerability classes at once", "Splunk CIM · Web", "Victim side",
-     "Within 15 minutes one source sends at least 12 probing requests to one application across four or more of these "
-     "classes: SQL injection, cross-site scripting, path traversal, server-side request forgery, command injection, "
-     "template injection, header injection.",
+     "Within 15 minutes one source sends at least 12 probing requests across four or more of these classes, to one "
+     "application or to several: SQL injection, cross-site scripting, path traversal, server-side request forgery, "
+     "command injection, template injection, header injection.",
      "Accelerated Web model with the full URL including the query string. The class patterns read the URL after decoding "
-     "it twice; payloads in request bodies are not visible.",
-     "| tstats summariesonly=true count AS requests\n    FROM datamodel=Web.Web\n    BY Web.src Web.dest Web.url _time span=15m\n| rename Web.* AS *",
+     "it twice; payloads in request bodies are not visible. The 15-minute windows start every five minutes, so the result "
+     "does not depend on where a burst falls on the clock; each source is listed once, with its largest window.",
+     "| tstats summariesonly=true count AS requests\n    FROM datamodel=Web.Web\n    BY Web.src Web.dest Web.url _time span=5m\n| rename Web.* AS *",
      ["eval aof_n=requests, aof_txt=" + TXT_EXPR] + CLASSES + [
          "where aof_payload>0",
-         "stats " + " ".join("sum(c_%s) as c_%s" % (n, n) for n, _ in gen.CLASSES) + " sum(aof_n) as probing_requests max(url) as sample_url by src dest _time",
-         "eval classes=" + "+".join("if(c_%s>0,1,0)" % n for n, _ in gen.CLASSES),
-         "where classes>=4 AND probing_requests>=12",
-         "table _time dest src classes probing_requests sample_url"],
+         "stats " + CLS_SUMS + " sum(aof_n) as probing_requests max(url) as sample_url by src dest _time",
+         "eval aof_w=mvappend(_time,_time-300,_time-600)", "mvexpand aof_w", "eval aof_w=tonumber(aof_w)",
+         "stats " + CLS_SUMS + " sum(probing_requests) as probing_requests dc(dest) as destinations max(sample_url) as sample_url by src aof_w",
+         "eval classes=" + CLS_COUNT,
+         "where classes>=%d AND probing_requests>=%d" % (gen.CLASS_MIN, gen.CLASS_REQUESTS),
+         "stats max(classes) as classes max(probing_requests) as probing_requests max(destinations) as destinations min(aof_w) as first_window "
+         "max(aof_w) as last_window max(sample_url) as sample_url by src",
+         "convert ctime(first_window) ctime(last_window)",
+         "table src classes probing_requests destinations sample_url first_window last_window"],
      "Read the request sequence. Frameworks that run one specialist agent per class probe the classes side by side; a "
      "classic scanner usually works through them one after another. Then check the responses for signs of success.",
      "Ordinary vulnerability scanners and approved tests match as well. The patterns are deliberately simple and miss "
@@ -133,19 +153,23 @@ hunt("B1", "several-vulnerability-classes", "One source probes several vulnerabi
      "App search 20; framework records, type behaviour", ["Shannon", "Pentest Swarm AI", "PentestCode", "CyberStrike"])
 
 hunt("B2", "scan-spread-over-sources", "One wordlist scan arrives from many sources", "Splunk CIM · Web", "Victim side",
-     "In five minutes at least five sources send 100 or more requests to one application with the same client string; "
-     "four in five are answered 404 and nine in ten paths are different.",
+     "In five minutes at least five sources, each with five or more requests of which four in five are answered 404, "
+     "send 80 or more such requests to one application with the same client string. The missing paths are mostly different "
+     "ones (at least two different paths for every five requests) and no single source sends more than three fifths of them.",
      "Accelerated Web model with client address, receiving application, User-Agent, URL and status. The client address "
      "must be the real one, not your load balancer or CDN node.",
      "| tstats summariesonly=true count AS requests\n    FROM datamodel=Web.Web\n    BY Web.src Web.dest Web.http_user_agent Web.url Web.status _time span=5m\n| rename Web.* AS *",
-     ["eval aof_path=" + PATH_EXPR + ", not_found=if(status=404,requests,0)",
-      "stats sum(requests) as requests sum(not_found) as not_found dc(src) as sources dc(aof_path) as paths by dest http_user_agent _time",
-      "where sources>=5 AND requests>=100 AND not_found>=0.8*requests AND paths>=0.9*requests",
-      "table _time dest http_user_agent sources requests paths not_found"],
+     ["eval aof_path=" + PATH_EXPR + ", not_found=if(status=404,requests,0)", "eval nf_path=if(status=404,aof_path,null())",
+      "stats sum(requests) as requests sum(not_found) as not_found values(nf_path) as nf_paths by dest http_user_agent src _time",
+      SPREAD_SOURCE,
+      "stats dc(src) as sources sum(requests) as requests sum(not_found) as not_found dc(nf_paths) as paths max(not_found) as largest by dest http_user_agent _time",
+      SPREAD_GROUP,
+      "table _time dest http_user_agent sources requests not_found paths"],
      "List the sources of that window and look them up: public proxy lists and anonymisation services are typical. "
      "Then look for the few paths that were answered with 200 or 403; those are what the scan found.",
      "A site behind a CDN or NAT sees one scan as many sources. A broken link checker with several workers can look "
-     "the same.",
+     "the same. Only sources whose own requests are mostly answered 404 are counted, so visitors with the same client "
+     "string do not change the result.",
      "App search 21; StrikeAgent record (rotating public proxies in live-target mode)", ["StrikeAgent AtkBrain-Flash"])
 
 hunt("C1", "callback-name-resolved", "A server resolves an out-of-band callback name", "Splunk CIM · Network Resolution", "Victim side",
@@ -164,17 +188,20 @@ hunt("C1", "callback-name-resolved", "A server resolves an out-of-band callback 
      "App search 23; Pentest Swarm AI record (default pool) and the interactsh project", ["Pentest Swarm AI", "RedAmon", "Strix"])
 
 hunt("D1", "implant-default-profile", "An implant with the default profile talks through your proxy", "Splunk CIM · Web (proxy)", "Inside your network",
-     "Within one clock hour an internal host sends ten or more requests to one destination, only on the paths "
+     "Within one hour an internal host sends ten or more requests to one destination, only on the paths "
      "/check_in, /tasks, /result, /upload or /file/, with a browser string that stops after the WebKit token, and at "
-     "least five minutes pass between its first and its last request. The CONNECT lines that an inspecting proxy logs "
-     "for each tunnel are not counted as requests.",
+     "least five minutes pass between its first and its last request. The hours start every half hour, so a session "
+     "that lies across a full hour is counted whole. The CONNECT lines that an inspecting proxy logs for each tunnel "
+     "are not counted as requests.",
      "Egress proxy logs in the Proxy dataset of the accelerated Web model with the full URL or path, the User-Agent, "
      "the internal client and the destination. The method is used to set CONNECT lines aside; rows without it are "
      "still read. TLS inspection is needed to see paths of HTTPS traffic.",
      "| tstats " + FILLED + " count AS requests min(_time) AS aof_t0 max(_time) AS aof_t1\n    FROM datamodel=Web.Web\n    WHERE nodename=Web.Proxy\n    BY Web.src Web.dest Web.http_user_agent Web.http_method Web.url _time span=1m\n| rename Web.* AS *",
      [present("src", "dest", "http_user_agent", "url"),
-      "eval aof_n=requests, aof_ua=lower(http_user_agent), aof_method=upper(http_method), aof_path=" + PATH_EXPR + ", aof_w=_time-(_time%3600)"] + BEACON + [
-         "where aof_beacon=1", CTIME, "table src dest requests paths first_seen last_seen"],
+      "eval aof_n=requests, aof_ua=lower(http_user_agent), aof_method=upper(http_method), aof_path=" + PATH_EXPR, UA_PLUS] + BEACON + [
+         "where aof_beacon=1",
+         "stats max(requests) as requests min(first_seen) as first_seen max(last_seen) as last_seen by src dest",
+         CTIME, "table src dest requests first_seen last_seen"],
      "Isolate the internal host and identify the process that makes the requests. The destination is the operator's "
      "listener; record it and look for other hosts that contact it.",
      "These are the defaults of one framework's implant builder; an operator can change every one of them. An "
@@ -187,8 +214,8 @@ hunt("D2", "framework-client-leaves-network", "A framework's client string leave
      "Egress proxy logs in the Proxy dataset of the accelerated Web model with the User-Agent, the internal client and "
      "the destination.",
      PROXY + "\n    BY Web.src Web.dest Web.http_user_agent\n| rename Web.* AS *",
-     ["eval aof_ua=lower(http_user_agent)", NAMED_LINES, "where isnotnull(rule)", CTIME,
-      "table src dest http_user_agent rule requests first_seen last_seen"],
+     UA_EVAL + [NAMED_LINES, "where isnotnull(rule)", CTIME,
+                "table src dest http_user_agent rule requests first_seen last_seen"],
      "Identify the host and its owner. A security team's test machine is the usual explanation; anything else running "
      "an attack framework inside the network needs an answer.",
      "The search sees only traffic that passes the proxy with its original User-Agent.",

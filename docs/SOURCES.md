@@ -25,6 +25,11 @@
 ## Other references
 
 - ProjectDiscovery, interactsh: default public servers `oast.pro`, `oast.live`, `oast.site`, `oast.online`, `oast.fun`, `oast.me` (https://github.com/projectdiscovery/interactsh and https://projectdiscovery.io/blog/interactsh-v1, 24 January 2022); `interact.sh` is the older public server.
-- Splunk, Search Reference, `tstats` (child datasets with `nodename`): https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.4/search-commands/tstats
+- Splunk, Search Reference, `tstats` (child datasets with `nodename`, `fillnull_value`, comparisons in the WHERE clause): https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.4/search-commands/tstats
+- Splunk, Search Reference, `join` (the subsearch of a join keeps 50,000 results and runs for 60 seconds by default; `max=0`): https://help.splunk.com/en/splunk-enterprise/spl-search-reference/9.4/search-commands/join
+- Splunk, Search Manual, About subsearches (a time range written in the main search does not apply to a subsearch): https://help.splunk.com/en/splunk-enterprise/search/search-manual/9.3/subsearches/about-subsearches
+- Splunk, Search Manual, Specify time modifiers in your search (a time range in a saved search overrides the one it is run with): https://help.splunk.com/en/splunk-enterprise/search/search-manual/9.3/specify-time-ranges/specify-time-modifiers-in-your-search
+- Splunk, Search Reference, `mvexpand`: https://help.splunk.com/en/splunk-cloud-platform/spl-search-reference/10.4.2604/search-commands/mvexpand
+- Client strings in IIS W3C logs carry a plus sign for every space: Screaming Frog, An SEO's Guide To W3C Log Files, https://www.screamingfrog.co.uk/an-seos-guide-to-w3c-log-files/ ; field names: Microsoft, W3C Logging, https://learn.microsoft.com/windows/desktop/Http/w3c-logging
 - Splunk AI Toolkit documentation: DensityFunction, `fit`, `apply`, the `ai` command.
 - Splunk Common Information Model: Web, Network Resolution, Network Traffic, Endpoint.

@@ -13,9 +13,12 @@ from common import APP, B, FW, INFO, KIND_LABEL, KIND_SEARCH, N, RULES, VAL, VER
 LABEL = "Agentic Offensive Framework Detections"
 S = {s["num"]: s for s in INFO["searches_list"]}
 M = {m["name"]: m for m in INFO["macros_list"]}
-expected = list(csv.DictReader(open(os.path.join(APP, "lookups", "aof_selftest_expected.csv"), encoding="utf-8")))
-ROWS = {"90": INFO["selftest"]["web"], "91": sum(1 for r in expected if r["tier"]), "92": INFO["selftest"]["classes"],
-        "93": INFO["selftest"]["dns"], "94": sum(1 for r in expected if r["beacon"] != ""), "95": INFO["selftest"]["host"]}
+flags = list(csv.DictReader(open(os.path.join(APP, "lookups", "aof_selftest_flags.csv"), encoding="utf-8")))
+ROWS = {"90": INFO["selftest"]["web"], "91": INFO["selftest"]["tiers"], "92": INFO["selftest"]["classes"],
+        "93": INFO["selftest"]["dns"], "94": sum(1 for r in flags if r["test"] == "beacon"), "95": INFO["selftest"]["host"],
+        "96": sum(1 for r in flags if r["test"] == "burst"), "97": sum(1 for r in flags if r["test"] == "scan")}
+SELFTESTS = sorted(ROWS)
+assert SELFTESTS == sorted(s["num"] for s in INFO["searches_list"] if s["num"] >= "90"), "a self-test report without a row count"
 NOT_OFFLINE = sorted({c for cmds in VAL["not_executed_offline"].values() for c in cmds})
 assert VAL["reports_without_offline_run"] == ["41", "42"], VAL["reports_without_offline_run"]
 NO_RUN = " and ".join(VAL["reports_without_offline_run"])
@@ -50,6 +53,8 @@ SETTINGS = [("aof_summary_index", "Where findings and KPIs are stored."),
                                    "own servers and hosts and do not apply it."),
             ("aof_server_hosts", "Which hosts count as your servers in DNS and firewall rows. **Set this before using searches 22 and 23.** "
                                  "With the default, a workstation that resolves a callback name is reported like a server."),
+            ("aof_callback_ports_tstats", "The ports search 22 takes for callback ports. Written in tstats syntax, with the field name "
+                                          "`All_Traffic.dest_port`, because the reader applies it inside its tstats call."),
             ("aof_callback_ports_common", "Default callback ports that ordinary services use as well. Search 22 counts a connection to one of them only "
                                           "when the address already has a finding that is more than a client-string artefact."),
             ("aof_web_rows", "Where inbound web requests come from: the CIM Web data model, or `aof_web_rows_raw` for raw logs."),
@@ -77,16 +82,16 @@ commit, and every rule names the file and line it comes from (`lookups/aof_rules
 > instance**: none was available where it was built. The row-level logic of every report except the two AI Toolkit model reports
 > ({NO_RUN}, which need `fit` and `apply`) was executed offline with a small
 > model of SPL ({N['checks']} checks, {N['mutations']} deliberate faults all caught), which is not the same thing. Step 2 below
-> runs six self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
+> runs {len(SELFTESTS)} self-test reports in *your* Splunk. Do not skip it. A match from this app is a lead for an analyst, not proof of
 > an attack: an approved penetration test with the same tool produces the same findings.
 
 ## 1. What you need
 
 | Requirement | Why |
 |---|---|
-| CIM **Web** data model with `src`, `dest`, `http_user_agent`, `http_method`, `url` (including the query string) and `status` | Searches 10, 11, 12, 20, 21 and 40. `src` must be the real client address, not your load balancer. No Web data model: point `aof_web_rows` at `aof_web_rows_raw`. |
+| CIM **Web** data model with `src`, `dest`, `http_user_agent`, `http_method`, `url` (including the query string) and `status` | Searches 10, 11, 12, 20, 21 and 40. `src` must be the real client address as your own edge saw it: not your load balancer, and not a header the client can set (see Limits). No Web data model: point `aof_web_rows` at `aof_web_rows_raw`. |
 | The **Proxy** dataset of the Web data model for your egress proxy | Searches 30 and 31 (activity that starts inside your network). Optional. Search 30 needs the paths, so for HTTPS it needs a proxy that inspects TLS; the CONNECT line such a proxy logs for each tunnel is ignored. |
-| CIM **Network Resolution** (DNS) and **Network Traffic** data models | Searches 23 and 22 (callbacks from your servers). Search 22 reads allowed and blocked connections (`action`). Optional. |
+| CIM **Network Resolution** (DNS) and **Network Traffic** data models | Searches 23 and 22 (callbacks from your servers). Search 22 reads allowed and blocked connections (`action`) to the default callback ports (`dest_port`). Optional. |
 | Endpoint process command lines and PowerShell script-block logs | Search 32. Optional. |
 | A dedicated summary index, by default `aof_summary`, and the right to run `collect` | Findings and KPIs are stored there. A finding holds a source address, a destination and a short sample of a URL and a client string. |
 | Splunk **AI Toolkit** with Python for Scientific Computing | Searches 41 and 42 (`fit` and `apply` of DensityFunction). Optional. |
@@ -103,9 +108,10 @@ Every report is called `AOF - <number> - <title>`, so the list under **Reports**
 1. **Install.** Splunk Enterprise: *Apps > Manage Apps > Install app from file*, choose `aof_detections-{VERSION}.tar.gz`.
    Splunk Cloud: upload it as a private app; Splunk vets private apps with AppInspect on upload, and AppInspect has not been
    run on this package.
-2. **Self-test.** Run reports **90** to **95**. Each returns one row that must say `PASS`; `rows` is {ROWS['90']}, {ROWS['91']},
-   {ROWS['92']}, {ROWS['93']}, {ROWS['94']} and {ROWS['95']}. A `FAIL`, an error or another row count means the SPL behaves differently
-   in your Splunk than in the offline model. Stop there and report it.
+2. **Self-test.** Run reports **{SELFTESTS[0]}** to **{SELFTESTS[-1]}**. Each returns one row that must say `PASS`; `rows` is
+   {", ".join(str(ROWS[k]) for k in SELFTESTS[:-1])} and {ROWS[SELFTESTS[-1]]}. A `FAIL`, an error or another row count means the SPL
+   behaves differently in your Splunk than in the offline model. Stop there and report it. Reports 94, 96 and 97 are the ones that
+   exercise the overlapping windows (`mvexpand`) and the counting over lists of values; nothing else has run those in Splunk.
 3. **Create the index.** Create `aof_summary` (or set `aof_summary_index` to an index you already restrict). Limit who may
    read and write it.
 4. **Check your data.** Run **00**. Every `check_` column should say `ok`.
@@ -116,18 +122,22 @@ Every report is called `AOF - <number> - <title>`, so the list under **Reports**
 7. **Alert.** Enable **50** and add the alert action you use. It is the only one you need to route to the SOC.
 8. **Site-level layer (AI Toolkit).** Schedule **40**. After at least 14 days of KPI rows run **41** once, check that both
    models were written, schedule it weekly, then schedule **42**.
-9. **Optional.** Run **51** by hand for a short triage note per flagged source. Check which model provider your AI Toolkit
-   uses first; the search sends source addresses, severity tiers, rule IDs, framework names and counts to it.
+9. **Optional.** Run **51** by hand for a short triage note for the ten flagged sources with the most evidence. Check which model
+   provider your AI Toolkit uses first; the search sends severity tiers, rule IDs, framework names and counts to it, and no
+   addresses, URLs or client strings.
 
 **How to schedule a report:** *Reports > Edit > Edit Schedule*. Cron schedule and time range are stored with each report. Keep
-them together: each detection reads exactly one window that ended a fixed number of minutes before it runs, so consecutive
-runs neither overlap nor leave a gap.
+them together: each run reads exactly the windows that ended since the run before it, a fixed number of minutes after the
+last of them ended, so every window is counted by one run and by one only. Searches 20 and 30 count in windows that overlap
+(15 minutes, starting every five; one hour, starting every half hour). Their time ranges are therefore longer than the time
+between two runs, and that is intended. If your logs reach Splunk later than a report's delay, move the cron minute and both
+ends of the time range by the same number of minutes.
 
 | Report | Cron schedule | Time range |
 |---|---|---|
 {schedule_rows()}
 
-Activity is flagged roughly 10 to 35 minutes after it happens.
+Activity is flagged roughly 10 to 45 minutes after it happens.
 
 ## 3. How it works
 
@@ -187,12 +197,19 @@ summary index with `source="aof_hits"`: `_time`, `win` (window start), `src`, `d
 `aof_conf`, `requests`, `first_seen`, `last_seen`, `sample_url`, `sample_client`, `aof_desc`, `aof_rev`.
 
 - Only windows that lie completely inside the search time range are stored.
+- The windows of searches 20 and 30 overlap: they start every five minutes and every half hour. Probing of up to ten minutes
+  and an implant session of up to 30 minutes are therefore always counted whole, wherever they fall on the clock, and one
+  burst or session can be stored for two or three windows. The tiers count rules, not windows, so this changes no tier; the
+  hit counts of the rollup are counts of windows.
+- Search 20 counts a source over all destinations. When its probes went to more than one, `dest` reads `(2 destinations)`.
+- Search 21 has no single source: `src` reads `(8 sources)`, the number of sources that took part.
 - The readers deliver one row per minute, so `first_seen` and `last_seen` are minute starts. The exception is search 30:
   its rule depends on a duration, so it reads the time of the first and the last request of each row and stores those.
 - A search that is run again for the same window stores a new revision (`aof_rev` is the search start time). The rollup
   counts the newest revision of each finding. Count raw summary rows and you count revisions.
 - `sample_url` and `sample_client` come from the attacker. They are cut to 200 and 160 characters and every character
-  outside a fixed safe set, quotes and backslashes included, is replaced with an underscore before the row is written.
+  outside a fixed safe set, quotes, backslashes and angle brackets included, is replaced with an underscore before the row
+  is written.
 - Site KPIs: `source="aof_kpi"`, three numbers per 15 minutes. Training log: `source="aof_training"`.
 
 ## 6. Permissions
@@ -213,7 +230,22 @@ give the roles read access to the summary index. Check the effective permissions
   the dossiers are what the code implies, not measurements.
 - **No detection rate.** Nothing here was measured against a real run, so no false-positive or detection rate is claimed.
   Version 0.2.0 was measured and tuned on a synthetic dataset in which the frameworks' traffic is modelled from the records;
-  `docs/EFFICACY.md` in the repository says what that does and does not show.
+  `docs/EFFICACY.md` in the repository says what that does and does not show. Version 0.3.0 follows a review of 0.2.0 from
+  the attacker's side; `docs/REVIEW.md` says what was changed and how it was checked.
+- **Counting needs a trustworthy `src`.** Findings, thresholds, tiers and the allow-list are all per `src`. If your logs fill
+  it from a header that the client can set (an `X-Forwarded-For` passed through unchecked), a client can put any address
+  there, a new one in every request, or the address of someone else. Use the address your own edge saw. Report 00 checks
+  that `src` looks like an address; it cannot check whose address it is. The same holds for sources that change their
+  address on their own: the thresholds of searches 12 and 20 are per address.
+- **Thresholds and windows.** The behaviour searches report what reaches their thresholds inside one window (the numbers are
+  in the search descriptions). Activity that stays below them, or is spread over a longer time, is not reported by these
+  searches.
+- **Subsearch limits.** Search 22 reads the connections of its 15 minutes in the subsearch of a join, and Splunk ends a
+  subsearch after 60 seconds or 50,000 results by default. The reader asks the data model only for the callback ports, which
+  keeps it small; an accelerated Network Traffic model keeps it fast. The rollup appends the findings of the ARTEX ML pack
+  through a subsearch with the same limits.
+- **Late logs.** Each window is read once, 6 to 25 minutes after it ended. Requests that reach Splunk later than that are not
+  seen; section 2 says how to move a schedule.
 - **Shared signals.** Vulnerability scanners and approved tests trigger the behaviour and callback rules as well.
 - The DensityFunction searches have not been run; a KPI that is zero in every training row for an hour of the day may need
   `aof_density_options` adjusted.
@@ -229,7 +261,8 @@ give the roles read access to the summary index. Check the effective permissions
 | AppInspect | not run |
 
 The offline model executes `eval`, `where`, `stats`, `eventstats`, `sort`, `dedup`, `lookup`, `inputlookup`, `rename`, `table`,
-`fields`, `head`, `addinfo` and `convert`. Not executed anywhere: {', '.join('`%s`' % c for c in NOT_OFFLINE)}.
+`fields`, `head`, `addinfo`, `convert` and `mvexpand`. Not executed anywhere: {', '.join('`%s`' % c for c in NOT_OFFLINE)}.
+The port filter of search 22 is part of a `tstats` call; the tests apply the same condition to the test rows.
 
 ## 9. Rules
 
@@ -247,6 +280,7 @@ separate projects with their own licences; the short strings quoted from their c
 
 | Version | Date | Change |
 |---|---|---|
+| 0.3.0 | 2026-12-13 | Changes after a review of 0.2.0 from the attacker's side (`docs/REVIEW.md` in the repository). Search 20 counts in 15-minute windows that start every five minutes and counts a source over all destinations; before, probing that lay across a quarter-hour mark, or that was split over two applications, could stay below the threshold in every window. Search 30 counts in one-hour windows that start every half hour, runs every half hour, and keeps only the cut-off client string before it counts; before, a short session across a full hour was not reported. Search 21 counts only sources whose own requests are mostly answered 404; before, ordinary visitors with the same client string were counted as sources of a scan and could also hide one, and a scan that sent requests twice was not reported. Search 22 reads the flagged sources in its main search and the connections in the subsearch of its join; before, more than 50,000 flagged sources in a day could push the one that mattered out of the join. The port list of search 22 moved into the reader's tstats call: **the macro `aof_callback_ports` is replaced by `aof_callback_ports_tstats`, in tstats syntax; a local override of the old macro no longer has any effect.** Search 51 sends the ten sources with the most evidence instead of the first ten, and no address; reports 50 and 51 list the high tier first. A client string with plus signs for spaces, as IIS writes it, now matches the client-string rules. The raw reader `aof_web_rows_raw` puts path and query string together and reads the status. Report 00 checks that `src` is an address. Angle brackets are removed from stored samples. Self-tests 96 and 97 are new; 94 has a session across a full hour. The manual hunts B1, B2 and D1 in the repository follow the same changes, and the hunts that compare client strings read the IIS form as well. **Reports 20 and 30 have a new time range, and 30 a new schedule. If you scheduled them under an earlier version, set the schedule again from the table in section 2; with the old settings they count as before, without the overlap.** |
 | 0.2.0 | 2026-12-13 | Changes after measuring the searches on a synthetic two-day dataset (`docs/EFFICACY.md` in the repository). Search 30 ignores the CONNECT rows of a proxy that inspects TLS; before, such a proxy hid the default implant from the rule. Search 22 reads blocked connections as well as allowed ones and says which it saw; before, a callback that the firewall stopped was not reported. Search 22 takes port 8000 for a callback only when the address has a finding that is more than a client-string artefact (new macro `aof_callback_ports_common`). Search 12 reports the two weakest artefacts only when the client errors fall on at least five different paths; before, a page that kept polling after its session expired and a monitor on a removed path were reported. The site KPI of search 40 no longer counts client strings that real browsers send as well. Self-test 94 has a case with CONNECT rows. |
 | 0.1.2 | 2026-12-13 | Report 20 counts each probing request once, also when its URL matches several classes; before, three requests that matched four classes each reached the threshold of 12. Report 30 measures the five minutes from the first to the last request; before, it measured between one-minute rows and could be up to a minute short. The indicator table labels port ranges and behaviour descriptions as such. |
 | 0.1.1 | 2026-12-13 | Licence text added as `LICENSE.md`. Comments at the top of the generated files name the generator. Searches, macros and lookups are those of 0.1.0. Not offered on threatdossier.com. |
@@ -266,7 +300,7 @@ def search_reference():
     out += ["", "## Lookups", "", "| File | Content |", "|---|---|",
             "| `aof_rules.csv` | One row per rule: kind, frameworks, confidence, log source, description and the source references. |",
             "| `aof_indicators.csv` | Every indicator of every framework record, for reference and for use outside Splunk. |",
-            "| `aof_selftest_*.csv` | Test rows and expected results for reports 90 to 95. Documentation addresses only. |"]
+            "| `aof_selftest_*.csv` | Test rows and expected results for reports %s to %s. Documentation addresses only. |" % (SELFTESTS[0], SELFTESTS[-1])]
     return "\n".join(out)
 
 
